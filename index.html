@@ -1342,7 +1342,7 @@
 
   // versão deste código: grava junto com os dados. Um app aberto há tempo (outra aba, celular) com versão antiga
   // não deve salvar por cima — ele perderia o que a versão nova guarda (ex.: viagens). Antes de salvar, confere.
-  const BUILD = 43;
+  const BUILD = 44;
   async function buildNaNuvem(){
     try{ const {data}=await sb.from("livro_caixa").select("b:valor->build").eq("user_id",sbUser.id).eq("chave",CHAVE).maybeSingle(); return +(data&&data.b)||0; }
     catch(e){ return 0; }
@@ -3032,6 +3032,7 @@
     if(ehSalario(hist,valor)) return {categoria:"Salário",vinculo:"PF"};
     // BB Rende Fácil = aplicação/resgate automático do saldo: dinheiro guardado, nem receita nem gasto
     if(ehRendeFacil(hist)) return {categoria:"Aplicação e resgate",vinculo:"PF"};
+    if(/^DA FATURA\b/i.test(hist)) return {categoria:CAT_FATURA,vinculo:"PF"};
     for(const r of dados.regras){
       if(u.includes(r.termo.toUpperCase())){
         if(ehPixEntrada(hist,valor) && GRUPO_DE[r.categoria]!=="Receitas" && !ENTRA_FORA.has(r.categoria))
@@ -3053,7 +3054,7 @@
       .replace(/^\s*Compra\s+com\s+Cart[ãa]o\s*-\s*/i,"")
       .replace(/^\d{2}\/\d{2}\s+\d{2}:\d{2}\s*/,"")
       // Itaú: "PIX QRS LOJA29/08", "RSHOP SUPER NOSSO 2606", "PAY DL 06/08", "PIX TRANSF FULANO 10/07"
-      .replace(/^(PIX\s+(QRS|TRANSF|WHATS\s+QRCODE|WHATS|AUT)|DEV\s+PIX|RSHOP|RSCCS\s+MP|RSCCS|RSCSS|PAY|ON|INT|SISPAG|TED|DOC)\s+/i,"")
+      .replace(/^(PIX\s+(QRS|TRANSF|WHATS\s+QRCODE|WHATS|AUT)|DEV\s+PIX|PAG\s+BOLETO|PAG\s+IMPOSTO|RSHOP|RSCCS\s+MP|RSCCS|RSCSS|PAY|ON|INT|SISPAG|TED|DOC)\s+/i,"")
       .replace(/\s*\d{2}\/\d{2}\s*$/,"")
       .replace(/(\D)\d{4}\s*$/,"$1")
       .replace(/\s+virtual$/i,"")
@@ -3233,7 +3234,8 @@
     return dados.lancamentos.find(l=>l!==it&&l.origem===it.origem&&Math.abs(l.valor-it.valor)<0.005&&l.data===dr&&ok(l)&&
       (()=>{ const nl=nomeSemData(l.hist); return nl.length>=6&&(nl.startsWith(nh)||nh.startsWith(nl)); })())||null;
   }
-  function gravarLinhas(itens,origem){
+  function gravarLinhas(itens,origem,opts){
+    opts=opts||{};
     const norm=s=>String(s).toUpperCase().normalize("NFD").replace(/[^A-Z0-9]/g,"").slice(0,20);
     const fp=(d,v,h)=>d+"|"+Number(v).toFixed(2)+"|"+norm(h);
     const livres=new Map(), porDoc=new Map(), porDV=new Map(), usados=new Set();
@@ -3243,6 +3245,13 @@
       const k=fp(l.data,l.valor,l.hist); if(!livres.has(k)) livres.set(k,[]); livres.get(k).push(l);
       const kd=l.data+"|"+Number(l.valor).toFixed(2); if(!porDV.has(kd)) porDV.set(kd,[]); porDV.get(kd).push(l);
       if(l.doc&&!l.manual) porDoc.set(l.data+"|"+l.doc+"|"+String(l.hist).slice(0,42),l);
+    });
+    // extrato do Itaú no modelo novo: o que já veio de outro extrato casa pela data real e pelo valor (o modelo antigo
+    // lançava o fim de semana no dia útil seguinte, com a data no fim do nome; o novo traz o dia da compra e o nome completo)
+    const porReal=new Map();
+    if(opts.semDataNoNome) dados.lancamentos.forEach(l=>{
+      if(l.origem!==origem||!l.confExtrato) return;
+      const kr=dataReal(l)+"|"+Number(l.valor).toFixed(2); if(!porReal.has(kr)) porReal.set(kr,[]); porReal.get(kr).push(l);
     });
     const ids=new Set(dados.lancamentos.map(l=>l.id));
     let novos=0,repetidos=0,prontos=0,corrigidos=0,voltaram=0; const meses=new Set();
@@ -3264,6 +3273,12 @@
           (nTot(l.hist).startsWith(nh)||nh.startsWith(nTot(l.hist))||!pareceBanco(l.hist)))
           .sort((a,b)=>(a.ignorado?1:0)-(b.ignorado?1:0))[0];
         if(par){ usados.add(par); if(!it.categoria) volta(par); if(!it.categoria) par.confExtrato=true; repetidos++; return; }
+        if(opts.semDataNoNome){
+          const kv=iso+"|"+valor.toFixed(2);
+          const c=(porDV.get(kv)||[]).concat(porReal.get(kv)||[]).filter(l=>!usados.has(l)&&l.confExtrato)
+            .sort((a,b)=>(a.data===iso?0:1)-(b.data===iso?0:1)||(a.ignorado?1:0)-(b.ignorado?1:0))[0];
+          if(c){ usados.add(c); volta(c); repetidos++; return; }
+        }
       }
       // Pix/compra de fim de semana ou feriado: antes de compensar, o banco mostra no dia real com a descrição completa
       // ("PIX TRANSF José Adau", 10/10); compensado, vem no dia útil seguinte com a data no fim ("PIX TRANSF JOSE AD10/10", 13/10).
@@ -3341,7 +3356,8 @@
     if(bid) return bid[1]==="341"?"itau":bid[1]==="1"?"bb":null;
     const conta=(re)=>(t.match(re)||[]).length;
     const itau = 3*conta(/LOGOTIPO ITA|ITAU UNIBANCO|LANCAMENTOS FUTUROS|SAIDAS FUTURAS/g) + 2*conta(/SALDO TOTAL DISPON/g)
-               + conta(/\bPAY [A-Z0-9]{2,5}\b|PIX (?:WHATS|TRANSF) |RSCSS |RSHOP |COR ITAUCOR/g);
+               + conta(/\bPAY [A-Z0-9]{2,5}\b|PIX (?:WHATS|TRANSF) |RSCSS |RSHOP |COR ITAUCOR/g)
+               + 3*conta(/ITAU\.COM\.BR|PERSONNALITE|APLIC AUT MAIS/g);
     const bb   = 3*conta(/BANCO DO BRASIL S\.?A|BB RENDE FACIL|COBRANCA DE I\.O\.F/g)
                + 2*conta(/PIX - (?:ENVIADO|RECEBIDO)|PAGTO CARTAO CREDITO|BB CONSORCIO/g);
     if(itau>=3 && itau>=2*bb) return "itau";
@@ -3375,6 +3391,13 @@
       const p=novaPrevVazia(ym), todas=p.itens.concat(p.fixos);
       meses.add(ym);
       let x=todas.find(i=>i.ext===k);
+      if(!x){
+        const [nk,vk]=k.split("|");
+        x=todas.find(i=>{ if(!i.ext||i.pago!=null) return false; const [ni,vi]=i.ext.split("|");
+          if(vi!==vk) return false; const n=Math.min(ni.length,nk.length,12);
+          return i.data===f.iso || (n>=8 && ni.slice(0,n)===nk.slice(0,n)); });
+        if(x) x.ext=k;
+      }
       if(x && x.pago==null && histGenerico(f.hist)){
         // ligação antiga feita pela categoria (boleto da Unimed caiu no Clube): se outra linha tem o valor do boleto, passa para ela
         const certa=maisPerto(todas,valor);
@@ -3455,7 +3478,7 @@
     }
     if(!itens.length && !(r.futuros||[]).length){ avisar("Não encontrei lançamentos nesse arquivo.",true); return; }
     if(origem!=="cartao") gravarSaldos(r,origem);
-    const g=gravarLinhas(itens,origem);
+    const g=gravarLinhas(itens,origem,{semDataNoNome:!!r.semDataNoNome});
     const riscados=origem!=="cartao"?riscarForaDoExtrato(r,itens,origem,g):0;
     const nCheque=origem!=="cartao"?ligarChequeEspecial():0;
     dados.lancamentos.sort((a,b)=>a.data<b.data?-1:a.data>b.data?1:0);
@@ -3992,6 +4015,83 @@
     return linhasParaItens(linhas);
   }
 
+  /* Extrato da conta corrente do Itaú em PDF, modelo novo (app Itaú / Personnalité, nov/2026):
+     colunas Data | Lançamentos (tipo) | Descrição | Valor (R$) | Saldo (R$); tipo e descrição quebram em várias linhas;
+     o saldo do fim do dia vem numa linha só com a data; "Lançamentos futuros" (Saídas/Entradas futuras) vem ANTES dos
+     lançamentos. O tipo vira o prefixo do histórico no padrão antigo do Itaú ("PIX ENVIADO" → "PIX TRANSF …"),
+     para as regras, a Tâmara, o "entre minhas contas" e a fatura do BB continuarem valendo. */
+  const ehExtratoItauNovo = t => /Extrato conta corrente/i.test(t) && /Per[íi]odo de visualiza/i.test(t) &&
+    /Valor \(R\$\)/.test(t) && /Saldo \(R\$\)/.test(t) && /ita[uú]|personnalit/i.test(t);
+  function histItauNovo(tipo,desc){
+    const T=String(tipo||"").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim();
+    const d=String(desc||"").replace(/\s+/g," ").trim();
+    if(!T) return d;
+    if(/^PIX (ENVIADO|RECEBIDO|AGENDADO)$/.test(T)) return "PIX TRANSF "+d;
+    if(/^PIX QR CODE PAGO NO WHATSAPP$/.test(T)) return "PIX WHATS QRCODE "+d;
+    if(/^PAGAMENTO DE PIX QR CODE$/.test(T)) return "PIX QRS "+d;
+    if(/^PIX DEVOLVIDO$/.test(T)) return "DEV PIX "+d;
+    if(/^PIX AUTOMATICO$/.test(T)) return "PIX AUT "+d;
+    if(/^DEBITO AUTOMATICO$/.test(T)) return /^DA\s/i.test(d)?d:"DA "+d;
+    // boleto do BB pago no Itaú = fatura do cartão BB (Altus): mesmo histórico do modelo antigo
+    if(/^PAGAMENTO DE BOLETO$/.test(T)) return /BANCO DO BRASIL/i.test(d)?"INT PAG TIT BANCO 001 "+d:"PAG BOLETO "+d;
+    if(/^PAGAMENTO DE IMPOSTO$/.test(T)) return /^IOF$/i.test(d)?"IOF":"PAG IMPOSTO "+d;
+    if(/^(COMPRA DEBITO|SAIDA|ENTRADA|RENDIMENTOS|SAQUE)$/.test(T)) return d||T;
+    return d?T+" "+d:T;
+  }
+  function lerExtratoItauNovoPDF(paginas,agruparLinhas,textoTotal){
+    const per=textoTotal.match(/per[íi]odo de visualiza[çc][ãa]o:?\s*(\d{2}\/\d{2}\/\d{4})/i);
+    const iniPer=per?per[1].split("/").reverse().join("-"):"";
+    const RD=/^\d{2}\/\d{2}\/\d{4}$/, RN=/^[-−–]?\s?\d{1,3}(?:\.\d{3})*,\d{2}$/;
+    const num=s=>s?s.replace(/[−–]/,"-").replace(/\s/g,""):"";
+    const x=it=>it.transform[4];
+    let col=null, futuro=false; const regs=[]; let ult=null;
+    paginas.forEach(itens=>agruparLinhas(itens).forEach(l=>{
+      const t=celTexto(l.txt);
+      // cabeçalho da tabela (repete em cada página): guarda onde começa cada coluna
+      // (o PDF quebra "Descrição" em pedaços: "Descriç" "ã" "o")
+      if(/^Data\b/i.test(t) && /Descri/i.test(t) && /Valor/i.test(t)){
+        const ach=re=>{ const it=l.itens.find(i=>re.test(i.str.trim())); return it?x(it):null; };
+        const xl=ach(/^Lan[çc]amentos/i), xd=ach(/^Descri/i), xv=ach(/^Valor/i), xs=ach(/^Saldo/i);
+        if(xl!=null&&xd!=null&&xv!=null) col={l:xl,d:xd,v:xv,s:xs!=null?xs:xv+80};
+        ult=null; return;
+      }
+      if(/^Lan[çc]amentos futuros$/i.test(t)){ futuro=true; ult=null; return; }
+      if(/^(Sa[íi]das|Entradas) futuras$/i.test(t)){ ult=null; return; }
+      if(/^Lan[çc]amentos$/i.test(t)){ futuro=false; ult=null; return; }
+      if(/^Posi[çc][ãa]o consolidada|^Limites?\b|^Informa[çc][õo]es adicionais|^Aviso$/i.test(t)){ col=null; ult=null; return; }
+      if(!col) return;
+      const lim=col.d+(col.v-col.d)*0.55, meioVS=(col.v+col.s)/2;
+      let data="", tipo=[], desc=[], valor="", saldo="";
+      l.itens.forEach(it=>{
+        const s=it.str.trim(); if(!s) return; const px=x(it);
+        if(px<col.l-2){ if(RD.test(s)) data=s; return; }
+        if(px<col.d-2){ tipo.push(s); return; }
+        if(px>=lim && RN.test(s)){ if(px>=meioVS) saldo=s; else valor=s; return; }
+        desc.push(s);
+      });
+      if(data){ ult={data:data,tipo:tipo,desc:desc,valor:valor,saldo:saldo,futuro:futuro}; regs.push(ult); return; }
+      if(ult){ ult.tipo.push(...tipo); ult.desc.push(...desc); if(valor&&!ult.valor) ult.valor=valor; if(saldo&&!ult.saldo) ult.saldo=saldo; }
+    }));
+    const linhas=[["data","lançamentos","valor (R$)","saldo (R$)"]], futuros=[];
+    regs.forEach(r=>{
+      const tipo=r.tipo.join(" "), desc=r.desc.join(" ");
+      if(!tipo&&!desc){
+        if(!r.saldo||r.futuro) return;
+        const iso=r.data.split("/").reverse().join("-");
+        linhas.push([r.data, iniPer&&iso<iniPer?"SALDO ANTERIOR":"SALDO DO DIA", "", num(r.saldo)]); return;
+      }
+      if(!r.valor) return;
+      const lin=[r.data, histItauNovo(tipo,desc), num(r.valor), num(r.saldo)];
+      (r.futuro?futuros:linhas).push(lin);
+    });
+    if(linhas.length<2) return {erro:"Não encontrei lançamentos no extrato do Itaú em PDF. Use o PDF baixado do app do Itaú, sem alterar."};
+    // no modelo novo os agendamentos vêm antes; o leitor da tabela espera "lançamentos futuros" no fim
+    if(futuros.length){ linhas.push(["lançamentos futuros"]); linhas.push(...futuros); }
+    const r=linhasParaItens(linhas);
+    if(r&&!r.erro) r.semDataNoNome=true;
+    return r;
+  }
+
   /* Grava as compras de uma fatura (PDF ou Excel) na origem "cartao", conciliando com o que já existe:
      o que já veio de fatura (mesma data, valor e começo da descrição) não duplica; o que foi digitado ou veio da planilha
      é conferido pelo valor e pela data e passa a usar a descrição do banco. */
@@ -4438,6 +4538,10 @@
     if(/SISBB/i.test(textoTotal)&&/Hist[óo]rico/i.test(textoTotal)){
       const ls=[]; paginas.forEach(it=>agruparLinhas(it).forEach(l=>ls.push(l.txt)));
       concluirImport(lerExtratoBBTexto(ls),"bb",textoTotal); return;
+    }
+    // extrato da conta corrente do Itaú em PDF, modelo novo (app Itaú / Personnalité, nov/2026)
+    if(ehExtratoItauNovo(textoTotal)){
+      concluirImport(lerExtratoItauNovoPDF(paginas,agruparLinhas,textoTotal),"itau",textoTotal); return;
     }
     // extrato da conta corrente do Itaú em PDF (app do Itaú: "extrato conta / lançamentos")
     if(/extrato conta\s*\/\s*lan[çc]amentos/i.test(textoTotal) && /SALDO DO DIA/i.test(textoTotal)){
