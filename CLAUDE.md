@@ -23,7 +23,14 @@ Trabalho no PC: ver bicalho743/meu-enxoval-em-dia/docs/CLAUDE-NO-PC.md (guia de 
   (celular) e 1366 px (computador) com o Supabase simulado (dados de teste), sem erros na página.
 - Trabalhe numa branch e leve para a `main` por PR (squash), como nos PRs anteriores.
 
-## Onde paramos (26/11/2026)
+## Onde paramos (28/11/2026)
+- **No ar:** BUILD 44: importa o extrato do Itaú em PDF no **modelo novo** (app Itaú/Personnalité: colunas Data |
+  Lançamentos | Descrição | Valor | Saldo; `lerExtratoItauNovoPDF`). O tipo vira o prefixo antigo do histórico
+  (`histItauNovo`: "PIX ENVIADO" → "PIX TRANSF …", boleto do BB → "INT PAG TIT BANCO 001 …"), o que já veio no modelo
+  antigo casa pela data real e pelo valor (sem duplicar nem riscar) e os agendamentos religam às linhas da Previsão.
+  Testado com os lançamentos reais de 27/10 a 25/11: 221 reconhecidos, 13 novos, nenhum riscado.
+
+## Onde paramos antes (26/11/2026)
 - **No ar:** BUILD 43 (25/11): consignado em folha entra no realizado e soma ao salário; sem o contracheque do mês,
   usa o último importado. Antes (13/11): abre como app no celular (barra de cima fixa, opções da seção à vista,
   barra de baixo com nomes curtos).
