@@ -23,6 +23,13 @@ Trabalho no PC: ver bicalho743/meu-enxoval-em-dia/docs/CLAUDE-NO-PC.md (guia de 
   (celular) e 1366 px (computador) com o Supabase simulado (dados de teste), sem erros na página.
 - Trabalhe numa branch e leve para a `main` por PR (squash), como nos PRs anteriores.
 
+## Onde paramos (30/11/2026)
+- **No ar:** BUILD 46. Extrato novo do Itaú: o PDF traz o saldo do dia sem o sinal; `sinalSaldosItauNovo` descobre o
+  sinal pela conta (saldo anterior + lançamentos do dia). Reconhecimento nos dois sentidos: extrato no modelo antigo
+  importado depois do PDF novo também casa pela data real e pelo valor (`gravarLinhas`, `cruza`).
+- Celular: lançamentos em cartões (nome limpo sem "PIX TRANSF"/data colada, tipo embaixo, categoria colorida para trocar
+  ali; tocar no nome abre o campo para corrigir). Computador sem mudança.
+
 ## Onde paramos (28/11/2026)
 - **No ar:** BUILD 44: importa o extrato do Itaú em PDF no **modelo novo** (app Itaú/Personnalité: colunas Data |
   Lançamentos | Descrição | Valor | Saldo; `lerExtratoItauNovoPDF`). O tipo vira o prefixo antigo do histórico

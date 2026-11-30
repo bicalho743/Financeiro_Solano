@@ -1227,6 +1227,38 @@
     #lc .nav-grupo span{padding:3px 16px}
     #lc .nav-mais{width:54px;height:54px;border-radius:18px;margin-top:-14px;box-shadow:0 6px 16px rgba(29,59,110,.35)}
   }
+
+  /* ================= lançamentos no celular: cartões (2026-11) =================
+     linha 1: data | nome limpo (tipo em letra pequena) | valor | ×   ·   linha 2: categoria colorida (troca ali mesmo) */
+  .desc-nome{display:none}
+  @media (max-width:700px){
+    #tabelaLanc thead{display:none}
+    #tabelaLanc,#tabelaLanc tbody{display:block}
+    #tabelaLanc tbody tr{display:grid;grid-template-columns:42px minmax(0,1fr) auto 30px;grid-template-areas:"data desc valor acao" "data cat cat acao";
+      column-gap:8px;row-gap:6px;align-items:center;padding:10px 4px 10px 8px;border-bottom:1px solid var(--bd2,#EEF0F3)}
+    #tabelaLanc tbody tr{box-shadow:inset 3px 0 0 var(--c)}
+    #tabelaLanc tbody tr td:first-child{box-shadow:none}
+    #tabelaLanc tbody tr td{display:block;padding:0;border:0;overflow:visible;white-space:normal;width:auto!important;background:transparent}
+    #tabelaLanc tbody td.data{grid-area:data;align-self:start;font-size:12.5px;line-height:1.3;color:var(--tx3,#667085);padding-top:2px;padding-left:2px}
+    #tabelaLanc tbody td.desc{grid-area:desc;min-width:0}
+    #tabelaLanc tbody td:nth-child(3){display:block!important;grid-area:cat;min-width:0}
+    #tabelaLanc tbody td.valor{grid-area:valor;align-self:start;text-align:right}
+    #tabelaLanc tbody td.valor .campo{width:104px;text-align:right;font-size:15px;font-weight:600;padding:0}
+    #tabelaLanc tbody td.obs{display:none}
+    #tabelaLanc tbody td.acao{grid-area:acao;align-self:start;text-align:center}
+    #tabelaLanc tbody td.acao .voltar,#tabelaLanc tbody td.acao .sumir{display:block;margin:0 auto 4px}
+    #tabelaLanc .desc-nome{display:block;cursor:text;min-width:0}
+    #tabelaLanc .desc-nome b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;
+      font-size:15px;font-weight:600;line-height:1.3;color:var(--tx,#101828)}
+    #tabelaLanc .desc-nome small{display:block;font-size:12px;font-weight:500;color:var(--tx3,#667085);margin-top:1px;
+      white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #tabelaLanc td.desc .desc-campo{display:none}
+    #tabelaLanc td.desc.editando .desc-nome{display:none}
+    #tabelaLanc td.desc.editando .desc-campo{display:block;width:100%;font-size:15px}
+    #tabelaLanc .etiqueta{width:auto;max-width:78%;font-size:12.5px;padding:3px 8px;border-radius:999px;justify-self:start}
+    #tabelaLanc tbody td:nth-child(3) .etiqueta{display:inline-block}
+    #tabelaLanc tbody tr.riscado .desc-nome b{text-decoration:line-through;color:var(--tx3,#667085)}
+  }
 </style>
 
 <div id="telaLogin">
@@ -1342,7 +1374,7 @@
 
   // versão deste código: grava junto com os dados. Um app aberto há tempo (outra aba, celular) com versão antiga
   // não deve salvar por cima — ele perderia o que a versão nova guarda (ex.: viagens). Antes de salvar, confere.
-  const BUILD = 44;
+  const BUILD = 46;
   async function buildNaNuvem(){
     try{ const {data}=await sb.from("livro_caixa").select("b:valor->build").eq("user_id",sbUser.id).eq("chave",CHAVE).maybeSingle(); return +(data&&data.b)||0; }
     catch(e){ return 0; }
@@ -3248,8 +3280,11 @@
     });
     // extrato do Itaú no modelo novo: o que já veio de outro extrato casa pela data real e pelo valor (o modelo antigo
     // lançava o fim de semana no dia útil seguinte, com a data no fim do nome; o novo traz o dia da compra e o nome completo)
+    // (vale nos dois sentidos: extrato antigo importado depois de um PDF novo também reconhece o que já veio)
+    const comDataNoNome=h=>/\d{2}\/\d{2}\s*$/.test(String(h||""))||/^RSC\w*\s.*\d{4}\s*$/i.test(String(h||""));
+    const cruza=opts.semDataNoNome||origem==="itau";
     const porReal=new Map();
-    if(opts.semDataNoNome) dados.lancamentos.forEach(l=>{
+    if(cruza) dados.lancamentos.forEach(l=>{
       if(l.origem!==origem||!l.confExtrato) return;
       const kr=dataReal(l)+"|"+Number(l.valor).toFixed(2); if(!porReal.has(kr)) porReal.set(kr,[]); porReal.get(kr).push(l);
     });
@@ -3273,9 +3308,11 @@
           (nTot(l.hist).startsWith(nh)||nh.startsWith(nTot(l.hist))||!pareceBanco(l.hist)))
           .sort((a,b)=>(a.ignorado?1:0)-(b.ignorado?1:0))[0];
         if(par){ usados.add(par); if(!it.categoria) volta(par); if(!it.categoria) par.confExtrato=true; repetidos++; return; }
-        if(opts.semDataNoNome){
-          const kv=iso+"|"+valor.toFixed(2);
-          const c=(porDV.get(kv)||[]).concat(porReal.get(kv)||[]).filter(l=>!usados.has(l)&&l.confExtrato)
+        if(cruza){
+          const kv=iso+"|"+valor.toFixed(2), kr=dataReal({hist:hist,data:iso})+"|"+valor.toFixed(2);
+          const novo=opts.semDataNoNome;
+          const c=(porDV.get(kv)||[]).concat(porReal.get(kv)||[],kr!==kv?(porReal.get(kr)||[]):[])
+            .filter(l=>!usados.has(l)&&l.confExtrato&&(novo||!comDataNoNome(l.hist)))
             .sort((a,b)=>(a.data===iso?0:1)-(b.data===iso?0:1)||(a.ignorado?1:0)-(b.ignorado?1:0))[0];
           if(c){ usados.add(c); volta(c); repetidos++; return; }
         }
@@ -4038,6 +4075,36 @@
     if(/^(COMPRA DEBITO|SAIDA|ENTRADA|RENDIMENTOS|SAQUE)$/.test(T)) return d||T;
     return d?T+" "+d:T;
   }
+  /* O PDF novo mostra o saldo do fim do dia SEM o sinal (conta no limite aparece como positiva).
+     O sinal sai da conta: saldo de um dia = saldo do dia anterior + lançamentos do dia. Testa a cadeia começando
+     positiva e negativa; fica a que fecha em todos os dias (se as duas fecharem, vale o sinal do "Saldo em conta" do topo). */
+  function sinalSaldosItauNovo(linhas,textoTotal){
+    const iso=d=>String(d).split("/").reverse().join("-");
+    const sal=[], mov={};
+    linhas.slice(1).forEach(r=>{
+      if(!r[0]||!/^\d{2}\/\d{2}\/\d{4}$/.test(r[0])) return;
+      if(/^SALDO/.test(r[1])){ sal.push({r:r,iso:iso(r[0]),v:Math.abs(numero(r[3]))}); return; }
+      if(r[2]!==""&&r[2]!=null){ const k=iso(r[0]); mov[k]=cent((mov[k]||0)+numero(r[2])); }
+    });
+    if(sal.length<2) return;
+    sal.sort((a,b)=>a.iso<b.iso?-1:a.iso>b.iso?1:0);
+    const dias=Object.keys(mov);
+    const cadeia=s0=>{
+      let cur=s0*sal[0].v; const out=[cur];
+      for(let i=1;i<sal.length;i++){
+        const d=dias.filter(k=>k>sal[i-1].iso&&k<=sal[i].iso).reduce((t,k)=>t+mov[k],0), alvo=cent(cur+d);
+        if(Math.abs(alvo-sal[i].v)<0.02) cur=sal[i].v; else if(Math.abs(alvo+sal[i].v)<0.02) cur=-sal[i].v; else return null;
+        out.push(cur);
+      }
+      return out;
+    };
+    const pos=cadeia(1), neg=cadeia(-1);
+    let ok=pos&&!neg?pos:neg&&!pos?neg:null;
+    if(pos&&neg){ const t=String(textoTotal).match(/Saldo em conta\s*R\$\s*([-−–]?\s?\d{1,3}(?:\.\d{3})*,\d{2})/i);
+      ok=t&&/^[-−–]/.test(t[1].trim())&&neg[neg.length-1]<0?neg:pos; }
+    if(!ok) return;
+    sal.forEach((x,i)=>{ x.r[3]=ok[i].toFixed(2); });
+  }
   function lerExtratoItauNovoPDF(paginas,agruparLinhas,textoTotal){
     const per=textoTotal.match(/per[íi]odo de visualiza[çc][ãa]o:?\s*(\d{2}\/\d{2}\/\d{4})/i);
     const iniPer=per?per[1].split("/").reverse().join("-"):"";
@@ -4087,6 +4154,7 @@
     if(linhas.length<2) return {erro:"Não encontrei lançamentos no extrato do Itaú em PDF. Use o PDF baixado do app do Itaú, sem alterar."};
     // no modelo novo os agendamentos vêm antes; o leitor da tabela espera "lançamentos futuros" no fim
     if(futuros.length){ linhas.push(["lançamentos futuros"]); linhas.push(...futuros); }
+    sinalSaldosItauNovo(linhas,textoTotal);
     const r=linhasParaItens(linhas);
     if(r&&!r.erro) r.semDataNoNome=true;
     return r;
@@ -8633,6 +8701,15 @@
     return '<select id="'+id+'"><option value="">'+vazio+'</option>'+itens+'</select>';
   }
 
+  /* celular: nome de quem recebeu/loja sem o prefixo técnico do banco e sem a data colada no fim, e o tipo à parte */
+  function nomeTipoLanc(h){
+    const t=String(h||"").replace(/\s+/g," ").trim();
+    const tipos=[[/^PIX\s+WHATS\s+QRCODE\s+/i,"Pix QR"],[/^PIX\s+QRS\s+/i,"Pix QR"],[/^PIX\s+AUT\s+/i,"Pix automático"],
+      [/^PIX\s+(TRANSF|WHATS)\s+/i,"Pix"],[/^DEV\s+PIX\s+/i,"Pix devolvido"],[/^(INT\s+PAG\s+TIT\s+BANCO\s+001\s*|PAG\s+BOLETO\s+|DDA\s+PAG\s+TIT\b\s*|TIT\s+PAG\s+)/i,"Boleto"],
+      [/^PAG\s+IMPOSTO\s+/i,"Imposto"],[/^DA\s+/i,"Débito automático"],[/^(PAY|RSCSS|RSCCS|RSHOP|ON)\s+/i,"Débito"]];
+    for(const [re,tipo] of tipos) if(re.test(t)){ const n=t.replace(re,"").replace(/\s*\d{2}\/\d{2}\s*$/,"").replace(/(\D)\d{4}\s*$/,"$1").trim(); return {nome:n||t,tipo:tipo}; }
+    return {nome:t.replace(/\s*\d{2}\/\d{2}\s*$/,"").trim()||t,tipo:""};
+  }
   function tabela(){
     const lista=filtrados().slice().reverse();
     const tb=$("#corpoTabela");
@@ -8664,7 +8741,9 @@
       '<tr data-id="'+esc(l.id)+'" style="--c:'+cor(l.categoria)+'"'+(l.ignorado?' class="riscado"':(!ehMov(l)&&visaoNatureza()?' class="fora" title="Não conta como gasto"':
           !realizado(l)?' class="futuro" title="Agendado: ainda não aconteceu, fora dos totais"':""))+'>'+
         '<td class="data">'+l.data.slice(8)+"/"+l.data.slice(5,7)+(!l.ignorado&&!realizado(l)?'<span class="selo-agend">agendado</span>':'')+'</td>'+
-        '<td><input class="campo desc-campo" data-c="hist" value="'+esc(l.hist)+'" title="'+esc(l.hist)+'"></td>'+
+        (()=>{ const nt=nomeTipoLanc(l.hist); return '<td class="desc"><span class="desc-nome" title="Toque para corrigir a descrição"><b>'+esc(nt.nome)+'</b>'+
+          (nt.tipo||l.obs?'<small>'+esc([nt.tipo,l.obs].filter(Boolean).join(" · "))+'</small>':'')+'</span>'+
+          '<input class="campo desc-campo" data-c="hist" value="'+esc(l.hist)+'" title="'+esc(l.hist)+'"></td>'; })()+
         '<td><select class="campo etiqueta" data-c="categoria" style="color:'+cor(l.categoria)+
             ';background:'+rgba(cor(l.categoria),.13)+';box-shadow:inset 0 0 0 1px '+rgba(cor(l.categoria),.3)+'">'+
           opcoesCat(l.categoria)+
@@ -8794,6 +8873,9 @@
       }
     });
     $("#corpoTabela").addEventListener("click",e=>{
+      const dn=e.target.closest(".desc-nome");
+      if(dn){ const td=dn.closest("td"), inp=td.querySelector(".desc-campo"); td.classList.add("editando"); inp.focus();
+        inp.addEventListener("blur",()=>td.classList.remove("editando"),{once:true}); return; }
       const bt=e.target.closest("button"); if(!bt) return;
       const tr=e.target.closest("tr"); const l=acharLanc(tr.dataset.id); if(!l) return;
       // compra lançada no cartão errado: troca entre Azul Infinite e BB Altus (sai da fatura em que estava)
