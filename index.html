@@ -1374,7 +1374,7 @@
 
   // versão deste código: grava junto com os dados. Um app aberto há tempo (outra aba, celular) com versão antiga
   // não deve salvar por cima — ele perderia o que a versão nova guarda (ex.: viagens). Antes de salvar, confere.
-  const BUILD = 46;
+  const BUILD = 47;
   async function buildNaNuvem(){
     try{ const {data}=await sb.from("livro_caixa").select("b:valor->build").eq("user_id",sbUser.id).eq("chave",CHAVE).maybeSingle(); return +(data&&data.b)||0; }
     catch(e){ return 0; }
@@ -2035,7 +2035,8 @@
     const sal=dados.lancamentos.filter(l=>!l.ignorado&&l.categoria==="Salário"&&l.valor>0&&l.data.slice(0,7)===ym&&realizado(l));
     if(!sal.length) return 0;
     const tot=sal.reduce((s,l)=>s+l.valor,0);
-    let cm=Object.keys(S.tot).find(m=>Math.abs((S.tot[m].liq||0)-tot)<1||sal.some(l=>Math.abs((S.tot[m].liq||0)-l.valor)<1));
+    const liqsDe=m=>[S.tot[m].liq||0].concat(S.tot[m].liqs||[]);
+    let cm=Object.keys(S.tot).find(m=>liqsDe(m).some(q=>Math.abs(q-tot)<1||sal.some(l=>Math.abs(q-l.valor)<1)));
     if(!cm){ const [a,m]=ym.split("-").map(Number); cm=m===1?(a-1)+"-12":a+"-"+String(m-1).padStart(2,"0"); }
     // contracheque do mês ainda não importado: usa o último anterior (a parcela do consignado muda pouco)
     if(!S.tot[cm]) cm=Object.keys(S.tot).filter(m=>m<=cm&&salMes(m).consig).sort().pop();
@@ -4595,7 +4596,7 @@
     // contracheque da SEF-MG (Portal do Servidor: "DEMONSTRATIVO DE PAGAMENTO - MÊS/AAAA")
     if(/DEMONSTRATIVO DE PAGAMENTO/i.test(textoTotal) && /Valor a receber/i.test(textoTotal)){
       const ls=[]; paginas.forEach(it=>agruparLinhas(it).forEach(l=>ls.push(l.txt)));
-      importarContrachequePDF(ls,textoTotal); return;
+      await importarContrachequePDF(ls,textoTotal,arq&&arq.name); return;
     }
     // fatura do cartão BB impressa pelo SISBB (mesmo layout do TXT)
     if(/SISBB/i.test(textoTotal)&&/Fatura do Cart/i.test(textoTotal)){
@@ -8107,12 +8108,25 @@
   const SAL_NOMES = {"VENCIMENTOBASICO":"Vencimento Básico","GEPICARGOEFETIVO":"GEPI - Cargo Efetivo","IMPRENDARETFONTE":"IMP.RENDA RET.NA",
     "CONTRIBPREVART28":"Cont. Prev. lc 64/02","SICOOBCOOPSEFCOTPL":"Coopsef/Sicoob - Diversos/Cot.","SINDIFISCOMENSCONT":"Sindifisco - Mensalidade/Contrib."};
   const salChave = t => normTxt(t).replace(/[^A-Z0-9]/g,"");
-  function importarContrachequePDF(ls,txt){
+  async function importarContrachequePDF(ls,txt,nomeArq){
     const MES={JANEIRO:1,FEVEREIRO:2,MARCO:3,ABRIL:4,MAIO:5,JUNHO:6,JULHO:7,AGOSTO:8,SETEMBRO:9,OUTUBRO:10,NOVEMBRO:11,DEZEMBRO:12};
     const tit=(ls.find(l=>/DEMONSTRATIVO DE PAGAMENTO/i.test(l))||"").trim();
     const mm=normTxt(tit).match(/(JANEIRO|FEVEREIRO|MARCO|ABRIL|MAIO|JUNHO|JULHO|AGOSTO|SETEMBRO|OUTUBRO|NOVEMBRO|DEZEMBRO)\s*\/\s*(\d{4})/);
-    if(!mm){ avisar("Não encontrei o mês no contracheque.",true); return; }
-    const ym=mm[2]+"-"+String(MES[mm[1]]).padStart(2,"0");
+    let ym=mm?mm[2]+"-"+String(MES[mm[1]]).padStart(2,"0"):null;
+    // 13º salário ("DECIMO TERCEIRO SALARIO/2026") e outros demonstrativos sem o mês no título: o mês vem do nome do arquivo
+    // do Portal (contracheque_202609.pdf); sem ele, pergunta
+    if(!ym){
+      const mA=String(nomeArq||"").match(/(20\d{2})[-_]?(0[1-9]|1[0-2])(?!\d)/), anoT=(normTxt(tit).match(/\/\s*(20\d{2})\b/)||[])[1];
+      if(mA) ym=mA[1]+"-"+mA[2];
+      else {
+        const v=await modal('<h3 class="modal-tit">Mês do demonstrativo</h3><form onsubmit="return false">'+
+          '<p class="modal-corpo">'+esc(tit||"Demonstrativo")+' não diz o mês. Em que mês foi pago?</p>'+
+          '<input type="month" name="ym" required value="'+(anoT||String(new Date().getFullYear()))+'-12" style="font-size:16px;padding:8px">'+
+          '</form><div class="modal-acoes"><button class="bt vazado" data-modal="cancelar">Cancelar</button><button class="bt" data-modal="ok">Importar</button></div>');
+        if(!v||!/^\d{4}-\d{2}$/.test(v.ym||"")){ avisar("Importação cancelada.",true); return; }
+        ym=v.ym;
+      }
+    }
     const num=t=>parseFloat(String(t).replace(/\./g,"").replace(",","."));
     const itens=[], tot={}; let bloco=null;
     ls.forEach(l0=>{ const l=l0.trim(), n=normTxt(l);
@@ -8147,7 +8161,7 @@
   function salRefazerMes(ym){
     const S=dados.salarios, docs=Object.values(S.pdfs||{}).filter(d=>d.ym===ym); if(!docs.length) return;
     S.rubricas.forEach(r=>{ delete r.vals[ym]; });
-    const T={v:0,d:0,liq:0}, consig=[];
+    const T={v:0,d:0,liq:0}, consig=[], liqs=[];
     docs.forEach(d=>{
       d.itens.forEach(x=>{
         const nome=salNomeSerie(x);
@@ -8157,16 +8171,17 @@
         if(nome==="Consignado") consig.push({nome:x.desc,parc:x.parc,valor:x.valor});
       });
       const sv=cent(d.itens.filter(x=>x.tipo==="v").reduce((s,x)=>s+x.valor,0)), sd=cent(d.itens.filter(x=>x.tipo==="d").reduce((s,x)=>s+x.valor,0));
-      T.v+=d.tot.v||sv; T.d+=d.tot.d||sd; T.liq+=d.tot.liq!=null?d.tot.liq:cent((d.tot.v||sv)-(d.tot.d||sd));
+      const lq=d.tot.liq!=null?d.tot.liq:cent((d.tot.v||sv)-(d.tot.d||sd));
+      T.v+=d.tot.v||sv; T.d+=d.tot.d||sd; T.liq+=lq; liqs.push(cent(lq));
     });
-    S.tot[ym]={v:cent(T.v),d:cent(T.d),liq:cent(T.liq)};
+    S.tot[ym]={v:cent(T.v),d:cent(T.d),liq:cent(T.liq),...(liqs.length>1?{liqs:liqs}:{})};
     (S.consig=S.consig||{})[ym]=consig;
     S.rubricas=S.rubricas.filter(r=>Object.keys(r.vals).length);
   }
   // classificação das rubricas para o IR (estimativa; o comprovante de rendimentos da SEF é que vale)
   const salTipo = r => { const n=normTxt(r.nome);
     if(r.tipo==="v"){
-      if(/DECIMO TERCEIRO|13/.test(n)) return "13";
+      if(/DECIMO TERC|13/.test(n)) return "13";
       if(/AJ\.? ?CUST|AJUDA DE CUSTO|AUXILIO|ALIMENT/.test(n)) return "isento";
       return "trib";
     }
