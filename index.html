@@ -1374,7 +1374,7 @@
 
   // versão deste código: grava junto com os dados. Um app aberto há tempo (outra aba, celular) com versão antiga
   // não deve salvar por cima — ele perderia o que a versão nova guarda (ex.: viagens). Antes de salvar, confere.
-  const BUILD = 47;
+  const BUILD = 48;
   async function buildNaNuvem(){
     try{ const {data}=await sb.from("livro_caixa").select("b:valor->build").eq("user_id",sbUser.id).eq("chave",CHAVE).maybeSingle(); return +(data&&data.b)||0; }
     catch(e){ return 0; }
@@ -1587,7 +1587,7 @@
   ]).map(r=>({termo:r[0],categoria:r[1],vinculo:"PF",padrao:true}));
 
   /* ================= estado ================= */
-  let dados = {lancamentos:[],regras:REGRAS_PADRAO.slice(),saldos:{},saldosDia:{},invest:null,orcamento:null,versao:21,
+  let dados = {lancamentos:[],regras:REGRAS_PADRAO.slice(),saldos:{},saldosDia:{},invest:null,orcamento:null,versao:22,
                orcamentoMes:{},contas:{},dividas:null,previsoes:{},fluxo:null,metas:[],viagens:[],ir:null,salarios:null,conferencia:{}};
   let ui = {mes:null,view:"mes",busca:"",cat:"",tipo:"",vinculo:"",sortCol:"data",sortDir:1,_contaAtual:"itau",conta:"dash"};
 
@@ -1850,6 +1850,16 @@
       // a coluna Cartão da previsão saiu (o cartão vai para a fatura do mês seguinte): limpa o valor guardado nas linhas
       Object.values(dados.previsoes||{}).forEach(p=>(p.itens||[]).concat(p.fixos||[]).forEach(x=>{ delete x.cartao; }));
       dados.versao=21; dados._migrou=true;
+    }
+    if(dados.versao<22){
+      // 13º salário é sempre de dezembro: o demonstrativo importado em outro mês (pelo nome do arquivo) passa para dezembro
+      const S=dados.salarios, P=S&&S.pdfs; const refazer=new Set();
+      if(P) Object.keys(P).forEach(k=>{ const d=P[k], ano=sal13Ano(d.titulo);
+        if(!ano) return; const ym=ano+"-12"; if(d.ym===ym) return;
+        refazer.add(d.ym); refazer.add(ym); delete P[k]; d.ym=ym; P[ym+"|"+salChave(d.titulo)]=d; });
+      refazer.forEach(ym=>{ if(Object.values(P).some(d=>d.ym===ym)) salRefazerMes(ym);
+        else { S.rubricas.forEach(r=>{ delete r.vals[ym]; }); delete S.tot[ym]; if(S.consig) delete S.consig[ym]; S.rubricas=S.rubricas.filter(r=>Object.keys(r.vals).length); } });
+      dados.versao=22; dados._migrou=true;
     }
     garantirViagens();
     dados.regras.forEach(r=>{ r.vinculo="PF"; if(!CATEGORIAS.includes(r.categoria)) r.categoria="Sem categoria"; });
@@ -8108,13 +8118,16 @@
   const SAL_NOMES = {"VENCIMENTOBASICO":"Vencimento Básico","GEPICARGOEFETIVO":"GEPI - Cargo Efetivo","IMPRENDARETFONTE":"IMP.RENDA RET.NA",
     "CONTRIBPREVART28":"Cont. Prev. lc 64/02","SICOOBCOOPSEFCOTPL":"Coopsef/Sicoob - Diversos/Cot.","SINDIFISCOMENSCONT":"Sindifisco - Mensalidade/Contrib."};
   const salChave = t => normTxt(t).replace(/[^A-Z0-9]/g,"");
+  // ano do demonstrativo do 13º salário ("DEMONSTRATIVO DE PAGAMENTO - DECIMO TERCEIRO SALARIO/2026"), ou null
+  const sal13Ano = t => { const n=normTxt(t); return /DECIMO TERC|13\S*\s*SAL/.test(n) ? ((n.match(/\/\s*(20\d{2})\b/)||[])[1]||null) : null; };
   async function importarContrachequePDF(ls,txt,nomeArq){
     const MES={JANEIRO:1,FEVEREIRO:2,MARCO:3,ABRIL:4,MAIO:5,JUNHO:6,JULHO:7,AGOSTO:8,SETEMBRO:9,OUTUBRO:10,NOVEMBRO:11,DEZEMBRO:12};
     const tit=(ls.find(l=>/DEMONSTRATIVO DE PAGAMENTO/i.test(l))||"").trim();
     const mm=normTxt(tit).match(/(JANEIRO|FEVEREIRO|MARCO|ABRIL|MAIO|JUNHO|JULHO|AGOSTO|SETEMBRO|OUTUBRO|NOVEMBRO|DEZEMBRO)\s*\/\s*(\d{4})/);
     let ym=mm?mm[2]+"-"+String(MES[mm[1]]).padStart(2,"0"):null;
-    // 13º salário ("DECIMO TERCEIRO SALARIO/2026") e outros demonstrativos sem o mês no título: o mês vem do nome do arquivo
-    // do Portal (contracheque_202609.pdf); sem ele, pergunta
+    // 13º salário ("DECIMO TERCEIRO SALARIO/2026"): sempre dezembro do ano do título
+    if(!ym&&sal13Ano(tit)) ym=sal13Ano(tit)+"-12";
+    // outros demonstrativos sem o mês no título: o mês vem do nome do arquivo do Portal (contracheque_202609.pdf); sem ele, pergunta
     if(!ym){
       const mA=String(nomeArq||"").match(/(20\d{2})[-_]?(0[1-9]|1[0-2])(?!\d)/), anoT=(normTxt(tit).match(/\/\s*(20\d{2})\b/)||[])[1];
       if(mA) ym=mA[1]+"-"+mA[2];
