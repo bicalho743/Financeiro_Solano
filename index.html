@@ -1374,7 +1374,7 @@
 
   // versão deste código: grava junto com os dados. Um app aberto há tempo (outra aba, celular) com versão antiga
   // não deve salvar por cima — ele perderia o que a versão nova guarda (ex.: viagens). Antes de salvar, confere.
-  const BUILD = 48;
+  const BUILD = 49;
   async function buildNaNuvem(){
     try{ const {data}=await sb.from("livro_caixa").select("b:valor->build").eq("user_id",sbUser.id).eq("chave",CHAVE).maybeSingle(); return +(data&&data.b)||0; }
     catch(e){ return 0; }
@@ -1587,7 +1587,7 @@
   ]).map(r=>({termo:r[0],categoria:r[1],vinculo:"PF",padrao:true}));
 
   /* ================= estado ================= */
-  let dados = {lancamentos:[],regras:REGRAS_PADRAO.slice(),saldos:{},saldosDia:{},invest:null,orcamento:null,versao:22,
+  let dados = {lancamentos:[],regras:REGRAS_PADRAO.slice(),saldos:{},saldosDia:{},invest:null,orcamento:null,versao:23,
                orcamentoMes:{},contas:{},dividas:null,previsoes:{},fluxo:null,metas:[],viagens:[],ir:null,salarios:null,conferencia:{}};
   let ui = {mes:null,view:"mes",busca:"",cat:"",tipo:"",vinculo:"",sortCol:"data",sortDir:1,_contaAtual:"itau",conta:"dash"};
 
@@ -1860,6 +1860,13 @@
       refazer.forEach(ym=>{ if(Object.values(P).some(d=>d.ym===ym)) salRefazerMes(ym);
         else { S.rubricas.forEach(r=>{ delete r.vals[ym]; }); delete S.tot[ym]; if(S.consig) delete S.consig[ym]; S.rubricas=S.rubricas.filter(r=>Object.keys(r.vals).length); } });
       dados.versao=22; dados._migrou=true;
+    }
+    if(dados.versao<23){
+      // 10/12/2026: fatura do Altus (R$ 8.387,03 + R$ 1.790,00) paga no BB hoje, ainda fora do extrato importado.
+      // O saldo do BB do dia passa a contar o pagamento (o próximo extrato do BB substitui este valor pelo real)
+      const sb=(dados.saldosDia||{}).bb;
+      if(sb&&Math.abs((+sb["2026-12-10"])-(-3045.83))<0.005) sb["2026-12-10"]=cent(-3045.83-10177.03);
+      dados.versao=23; dados._migrou=true;
     }
     garantirViagens();
     dados.regras.forEach(r=>{ r.vinculo="PF"; if(!CATEGORIAS.includes(r.categoria)) r.categoria="Sem categoria"; });
@@ -2200,6 +2207,25 @@
   const SEMANA=["dom","seg","ter","qua","qui","sex","sáb"];
   const diaSem = iso => SEMANA[new Date(iso+"T12:00:00").getDay()]+" "+diaMes(iso);
   function quintoDiaUtil(ym){ let d=ym+"-01", n=0; while(true){ if(diaUtil(d)&&++n===5) return d; d=somaDias(d,1); } }
+  /* 13º salário ainda não recebido (nov/dez): o líquido do demonstrativo do 13º importado (ou a linha "13º" das receitas
+     esperadas de dezembro) entra no BB na data prevista (dados.data13[ano]; padrão 18/12 ou o dia útil seguinte; "" = não contar).
+     Já recebido = crédito do 13º no extrato (categoria "13º salário", valor igual ao líquido ou um 2º "Proventos" no BB em dezembro). */
+  function previsto13(){
+    const hj=hojeISO(), ano=hj.slice(0,4), ym=ano+"-12";
+    if(hj.slice(5,7)!=="11"&&hj.slice(5,7)!=="12") return null;
+    const esc13=(dados.data13||{})[ano]; if(esc13==="") return {off:true, ano:ano};
+    let v=0, fonte="contracheque";
+    Object.values(((dados.salarios||{}).pdfs)||{}).forEach(d=>{ if(d&&d.ym===ym&&sal13Ano(d.titulo)&&d.tot) v+=+d.tot.liq||0; });
+    if(!(v>0)){ const p=(dados.previsoes||{})[ym]; const r=p?receitasPrev(p,ym).find(x=>/13|d[eé]cimo/i.test(x.d||"")&&+x.v>0):null; if(r){ v=+r.v; fonte="receitas esperadas"; } }
+    v=cent(v); if(!(v>0)) return null;
+    const cred=dados.lancamentos.filter(l=>!l.ignorado&&l.valor>0&&l.data>=ano+"-11-15"&&l.data<=ano+"-12-31"&&(l.origem==="bb"||l.origem==="itau"));
+    const recebido=cred.some(l=>l.categoria==="13º salário"||Math.abs(l.valor-v)<=1)||
+      cred.filter(l=>l.origem==="bb"&&l.data>=ym+"-01"&&/provento/i.test(l.hist||"")).length>=2;
+    if(recebido) return null;
+    let d=esc13||(ano+"-12-18"); while(!diaUtil(d)) d=somaDias(d,1);
+    let atraso=false; if(d<=hj){ atraso=true; d=somaDias(hj,1); while(!diaUtil(d)) d=somaDias(d,1); }
+    return {d:d, v:v, fonte:fonte, ano:ano, padrao:!esc13, atraso:atraso};
+  }
   // Itaú dia a dia até o salário: saldo de hoje + agendamentos + contas a pagar da previsão (com data)
   function projecaoItau(ate){
     const hj=hojeISO(), mov={}, add=(d,v)=>{ if(d<=hj) d=somaDias(hj,1); if(d<ate) mov[d]=(mov[d]||0)+v; };
@@ -2224,15 +2250,17 @@
     // fatura de cartão que vence no mês seguinte fica fora: é paga com o salário, não com o cheque especial
     const fimMes=fimDoMes(mesAtual());
     dados.lancamentos.forEach(l=>{ if(l.origem==="itau"&&!l.ignorado&&l.data>hj&&!exts.has(chaveExt(l.hist,l.valor))&&!(l.data>fimMes&&l.categoria===CAT_FATURA)) add(l.data,l.valor); });
+    // 13º previsto: cai no BB, mas abate a dívida total no dia (vai para quem estiver carregando a dívida)
+    const p13=previsto13(), e13=p13&&!p13.off&&p13.d<ate?p13:null; if(e13) add(e13.d,e13.v);
     let s=saldoContaApp(mesAtual()).v; const serie=[];
     for(let d=somaDias(hj,1); d<ate; d=somaDias(d,1)){ s=cent(s+(mov[d]||0)); serie.push({d:d,s:s}); }
-    return {hoje:saldoContaApp(mesAtual()).v, serie:serie};
+    return {hoje:saldoContaApp(mesAtual()).v, serie:serie, e13:e13, p13:p13};
   }
   let cacheEst={k:null,html:""};
   function estrategiaCheque(){
     const hj=hojeISO(), sal=quintoDiaUtil(proxMes(mesAtual()));
     const pj=projecaoItau(sal);
-    const kc=JSON.stringify([hj,pj,emprestimoAberto(),saldoBanco("bb"),saldoBanco("santander"),dados.chequeUsados,dados.chequeUsadosEm,dados.emprestimo,dados.livreAte,dados.estValor,dados.pixFimSemana,
+    const kc=JSON.stringify([hj,pj,emprestimoAberto(),saldoBanco("bb"),saldoBanco("santander"),dados.chequeUsados,dados.chequeUsadosEm,dados.emprestimo,dados.livreAte,dados.data13,dados.estValor,dados.pixFimSemana,
       ["itau","bb","santander"].map(o=>usoCheque(o,o==="itau"?saldoContaApp(mesAtual()):saldoBanco(o)).usados)]);
     if(cacheEst.k!==kc){ cacheEst={k:kc,r:montaEstrategia(hj,sal,pj)};
       // o plano fica salvo para o resumo do WhatsApp avisar no dia de cada Pix
@@ -2277,7 +2305,8 @@
     // 10º dia de quem fica negativo a partir de "ini" (o ciclo pode renovar no caminho); cobre no 10º dia ou no dia útil anterior
     // saldo positivo que pode ser usado até uma data (ex.: BB R$ 7.664,50 livre até 12/10): nesses dias o banco cobre o Itaú sem ficar negativo
     const bbS=saldoBanco("bb"), livreAte=(dados.livreAte||{}).bb||"", livre=bbS&&bbS.v>0&&livreAte>=hj?{o:"bb",v:bbS.v,ate:livreAte}:null;
-    const conta=(o,d)=>!(livre&&o===livre.o&&d<=livre.ate&&falta(d)<=livre.v);
+    const e13=pj.e13;
+    const conta=(o,d)=>!(livre&&o===livre.o&&d<=livre.ate&&falta(d)<=livre.v)&&!(e13&&d>=e13.d&&falta(d)<=0);
     function prazo(u,o,ini){
       if(o==="emp"){ const d=somaDias(empDe(ini),EMP-1); let cb=d; while(!pixOk(cb)&&cb>ini) cb=somaDias(cb,-1); return {decimo:d, cobre:cb}; }
       const c={}; let d=ini;
@@ -2357,15 +2386,16 @@
     // IOF do cheque especial (pessoa física): 0,0082% ao dia sobre o saldo devedor + 0,38% adicional sobre o valor usado.
     // O banco debita depois; por isso a cobertura já leva o IOF do período, para a conta não voltar ao negativo.
     const IOF_DIA=0.000082, IOF_ADIC=0.0038;
+    const cargaEm=(f,carga,d)=>f.r13&&d>=e13.d?Math.max(0,carga-e13.v):carga;
     function iofFase(f,carga){
       if(f.o==="emp") return 0;
       let soma=0, max=0;
-      for(let d=f.desde||f.de; d<f.ate; d=somaDias(d,1)){ if(!conta(f.o,d)) continue; const v=f.o==="itau"?falta(d):carga; soma+=v; max=Math.max(max,v); }
+      for(let d=f.desde||f.de; d<f.ate; d=somaDias(d,1)){ if(!conta(f.o,d)) continue; const v=f.o==="itau"?falta(d):cargaEm(f,carga,d); soma+=v; max=Math.max(max,v); }
       return cent(max*IOF_ADIC+soma*IOF_DIA);
     }
     // IOF de cada fase separado pelo mês em que foi gerado (o banco debita o IOF do mês no 2º dia útil do mês seguinte)
     function iofMes(f,carga){ const m={}; let max=0, mMax=null; if(f.o==="emp") return m;
-      for(let d=f.desde||f.de; d<f.ate; d=somaDias(d,1)){ if(!conta(f.o,d)) continue; const v=f.o==="itau"?falta(d):carga, ym=d.slice(0,7);
+      for(let d=f.desde||f.de; d<f.ate; d=somaDias(d,1)){ if(!conta(f.o,d)) continue; const v=f.o==="itau"?falta(d):cargaEm(f,carga,d), ym=d.slice(0,7);
         m[ym]=(m[ym]||0)+v*IOF_DIA; if(v>max){ max=v; mMax=ym; } }
       if(mMax) m[mMax]+=max*IOF_ADIC; return m; }
     const fases=melhor?melhor.fases:[]; let divida=dono?dev[dono]:0;
@@ -2373,9 +2403,15 @@
     const ov=dados.estValor||{}, chaveTr=f=>f.salario?sal+"|sal|"+f.o:f.ate+"|"+f.prox+"|"+(f.o==="itau"||f.inicio?"itau":f.o);
     const diasNeg=f=>{ let n=0; for(let d=f.desde||f.de; d<f.ate; d=somaDias(d,1)) if(conta(f.o,d)) n++; return n; };
     const iofSobre=(v,n)=>cent(v*IOF_ADIC+v*IOF_DIA*n);
+    // fase em que o 13º cai: quem carrega a dívida nesse dia recebe o 13º (Pix do BB, ou o próprio BB)
+    const f13=e13?fases.find(f=>!f.inicio&&f.de<=e13.d&&e13.d<=(f.salario?sal:f.ate)):null;
+    let r13=null;
     fases.forEach((f,i)=>{
       f.chave=chaveTr(f); const V=ov[f.chave]!=null&&ov[f.chave]!==""?+ov[f.chave]:null; f.editado=V!=null;
+      if(f===f13&&f.o!=="itau"&&f.o!=="emp"){ f.r13=true; r13={o:f.o, v:cent(Math.min(e13.v,divida)), resto:cent(Math.max(0,e13.v-divida))}; }
+      else if(f===f13) r13={o:f.o==="emp"?"itau":f.o, v:e13.v, resto:0};
       f.iof=f.inicio?0:iofFase(f,divida); f.iofM=f.inicio?{}:iofMes(f,divida);
+      if(f.r13) divida=cent(Math.max(0,divida-e13.v));
       if(f.salario){
         if(V!=null){ f.iof=iofSobre(V,diasNeg(f)); f.zera=cent(V+f.iof); }
         else f.zera=cent((f.o==="itau"?falta(somaDias(sal,-1)):divida)+f.iof);
@@ -2417,6 +2453,10 @@
         if(f.reforco) tr.push({d:f.ate, de:f.prox, para:"itau", v:f.reforco, iof:0, obs:"gastos do Itaú até a próxima troca"});
       }
     });
+    if(e13&&r13){ const fx=e13.fonte==="contracheque"?"líquido do contracheque do 13º":"receitas esperadas"; const quando=e13.atraso?" (ainda não apareceu no extrato do BB)":e13.padrao?" (data estimada: ajuste abaixo)":"";
+      if(r13.o==="bb") tr.push({d:e13.d, de:"13", para:"bb", v:e13.v, iof:0, obs:"13º cai no BB e abate o negativo"+quando+" · "+fx});
+      else { if(r13.v>=0.01) tr.push({d:e13.d, de:"13", para:r13.o, v:r13.v, iof:0, obs:"13º cai no BB: Pix do BB para o "+NOME[r13.o]+" abater a dívida"+quando+" · "+fx});
+        if(r13.resto>=0.01) tr.push({d:e13.d, de:"13", para:"itau", v:r13.resto, iof:0, obs:"resto do 13º para o Itaú (gastos até o salário)"}); } }
     if(!dono) ["bb","santander"].forEach(o=>{ if(!dev[o]) return; let d=hj; while(!pixOk(d)) d=somaDias(d,1);
       tr.push({d:d, de:"itau", para:o, v:cent(dev[o]), iof:0, obs:"zera o negativo do "+NOME[o]+" (juros/IOF): senão os dias do cheque de lá continuam contando · já incluído na cobertura do Itaú"}); });
     // débito do IOF do mês: Itaú e Santander no 2º dia útil do mês seguinte; BB no 1º dia útil. O valor já vai junto no Pix que cobre a conta: deixe-o lá até a data do débito.
@@ -2429,18 +2469,19 @@
     Object.keys(iofDeb).forEach(k=>{ const [o,ym]=k.split("|"), v=cent(iofDeb[k]); if(v<0.01) return; const nDU=o==="bb"?1:2, d=diaUtilN(ymSeg(ym),nDU);
       tr.push({d:d, de:"iof", para:o, v:v, iof:0, obs:"IOF de "+MESES[+ym.slice(5)-1]+" debitado no "+nDU+"º dia útil"+
         " · já vai no Pix; deixe R$ "+brl(v)+" no "+NOME[o]+" até "+diaMes(d)+" para não ficar negativo"}); });
+    for(let i=tr.length-1;i>=0;i--) if(tr[i].k&&cent(tr[i].v+tr[i].iof)<0.01&&!tr[i].ed) tr.splice(i,1);
     tr.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
     const jurosTot=fases.reduce((t,f)=>t+(f.juros||0),0), jurosR$=cent(fases.reduce((t,f)=>t+(f.custoJ||0),0));
-    const proxIof=tr.find(t=>t.de==="iof"&&t.d>=hj), prox=tr.find(t=>t.de!=="sal"&&t.de!=="entra"&&t.de!=="iof"&&t.d>=hj), entra=tr.find(t=>t.de==="entra"&&t.d>=hj);
-    const nomeDe=t=>t.de==="sal"?"Salário":t.de==="entra"?"entra no cheque":NOME[t.de];
+    const proxIof=tr.find(t=>t.de==="iof"&&t.d>=hj), prox=tr.find(t=>t.de!=="sal"&&t.de!=="entra"&&t.de!=="iof"&&!(t.de==="13"&&t.para==="bb")&&t.d>=hj), entra=tr.find(t=>t.de==="entra"&&t.d>=hj);
+    const nomeDe=t=>t.de==="sal"?"Salário":t.de==="13"?"13º (BB)":t.de==="entra"?"entra no cheque":NOME[t.de];
     const card='<section class="bancos est-card clic-card" data-abrir-est="1" role="button" tabindex="0" title="Ver a estratégia completa">'+
       '<div class="est-l"><span class="bc-n">10 dias sem juros</span>'+
         (prox?'<b>'+diaSem(prox.d)+' · '+nomeDe(prox)+' → '+NOME[prox.para]+' · R$ '+brl(cent(prox.v+prox.iof))+'</b><span class="kpi-sub">próximo Pix'+(entra?' · '+NOME[entra.para]+' entra no cheque em '+diaMes(entra.d)+' (R$ '+brl(entra.v)+')':'')+'</span>'
              :'<b>Salário em '+diaSem(sal)+'</b>')+'</div>'+
-      '<div class="est-l"><span class="kpi-sub">até o salário ('+diaSem(sal)+')'+(proxIof?' · IOF do '+NOME[proxIof.para]+' cai em '+diaMes(proxIof.d)+' (R$ '+brl(proxIof.v)+')':'')+'</span><b>'+tr.filter(t=>t.de!=="sal"&&t.de!=="entra"&&t.de!=="iof").length+' Pix · IOF R$ '+brl(iofTotal)+'</b>'+
+      '<div class="est-l"><span class="kpi-sub">até o salário ('+diaSem(sal)+')'+(proxIof?' · IOF do '+NOME[proxIof.para]+' cai em '+diaMes(proxIof.d)+' (R$ '+brl(proxIof.v)+')':'')+'</span><b>'+tr.filter(t=>t.de!=="sal"&&t.de!=="entra"&&t.de!=="iof"&&!(t.de==="13"&&t.para==="bb")).length+' Pix · IOF R$ '+brl(iofTotal)+'</b>'+
         '<span class="kpi-sub" style="color:'+(jurosTot?'var(--neg)':'var(--pos)')+'">'+(jurosTot?jurosTot+' dia'+(jurosTot===1?'':'s')+' com juros (~R$ '+brl(jurosR$)+')':'sem juros')+' · custo ~R$ '+brl(cent(iofTotal+jurosR$))+'</span></div>'+
       '<span class="est-ver">Ver estratégia ›</span></section>';
-    const lin=tr.map(t=>'<tr'+(t.d<hj?' class="est-passou"':'')+'><td>'+diaSem(t.d)+'</td><td>'+(t.de==="entra"?'<b>'+NOME[t.para]+' entra no cheque especial</b>':t.de==="iof"?'<b>IOF debitado no '+NOME[t.para]+'</b>':nomeDe(t)+' → '+NOME[t.para])+'</td>'+
+    const lin=tr.map(t=>'<tr'+(t.d<hj?' class="est-passou"':'')+'><td>'+diaSem(t.d)+'</td><td>'+(t.de==="entra"?'<b>'+NOME[t.para]+' entra no cheque especial</b>':t.de==="iof"?'<b>IOF debitado no '+NOME[t.para]+'</b>':t.de==="13"&&t.para==="bb"?'<b>13º salário cai no BB</b>':nomeDe(t)+' → '+NOME[t.para])+'</td>'+
       '<td class="n">'+(t.k?'<input class="campo est-v'+(t.ed?' ed':'')+'" data-est-v="'+esc(t.k)+'" value="'+brl(t.v)+'" inputmode="decimal" title="Digite o valor do Pix; vazio volta ao calculado">':brl(t.v))+'</td><td class="n">'+(t.iof?brl(t.iof):'—')+'</td><td class="n"><b>'+brl(cent(t.v+t.iof))+'</b></td><td class="o">'+esc(t.obs)+'</td></tr>').join("");
     const sv=tr.reduce((a,t)=>a+t.v,0), si=tr.reduce((a,t)=>a+t.iof,0);
     const detalhe='<h3 class="modal-tit">10 dias sem juros — estratégia até o salário</h3>'+
@@ -2455,10 +2496,11 @@
         ["itau","bb","santander"].map(o=>'<span>'+NOME[o]+' <b>'+usa(usado0,o,hj)+'</b> (renova '+diaMes(cicloCheque(o).renova)+')</span>').join("")+
         (EMP?'<span>Empréstimo sem juros <b>'+EMP+'</b> dias corridos'+(empAb?' · em aberto <b>R$ '+brl(empAb.v)+'</b> desde '+diaMes(empAb.de)+' (pelo extrato do BB)':'')+'</span>':'')+
         '</div>'+
+      (pj.p13?'<label class="bc-aj" style="margin-top:10px">13º salário'+(pj.p13.off?' (fora da estratégia)':' de R$ '+brl(pj.p13.v)+' ('+pj.p13.fonte+')')+' cai no BB em <input class="campo" type="date" data-13="'+pj.p13.ano+'" value="'+esc(pj.p13.off?"":(dados.data13||{})[pj.p13.ano]||pj.p13.d)+'" style="width:auto"> (vazio = não contar)</label>':'')+
       (bb&&bb.v>0?'<label class="bc-aj" style="margin-top:10px">Saldo do BB (R$ '+brl(bb.v)+') pode ser usado até <input class="campo" type="date" data-livre-ate="bb" value="'+esc(livreAte)+'" style="width:auto"> (vazio = não usar)</label>':'')+
-      '<p class="sub" style="margin:8px 0 0;font-size:12px">O valor do Pix pode ser digitado (fundo amarelo = digitado; apague para voltar ao calculado). Estimativa com o saldo de hoje, agendamentos e contas em aberto da previsão deste mês. IOF: 0,0082% ao dia + 0,38% sobre o valor usado (já no Total). Cada troca de banco gera de novo o IOF adicional de 0,38%; passar dos 10 dias faz o banco cobrar juros do período inteiro. O plano é o de menor custo somando os dois. Confira o limite de cada banco.</p>'+
+      '<p class="sub" style="margin:8px 0 0;font-size:12px">O valor do Pix pode ser digitado (fundo amarelo = digitado; apague para voltar ao calculado). Estimativa com o saldo de hoje, agendamentos, contas em aberto da previsão deste mês e o 13º ainda não recebido. IOF: 0,0082% ao dia + 0,38% sobre o valor usado (já no Total). Cada troca de banco gera de novo o IOF adicional de 0,38%; passar dos 10 dias faz o banco cobrar juros do período inteiro. O plano é o de menor custo somando os dois. Confira o limite de cada banco.</p>'+
       '<div class="modal-acoes"><button class="bt" data-modal="ok">Fechar</button></div>';
-    const pix=tr.map(t=>({data:t.d, de:t.de==="sal"?"Salário":t.de==="entra"||t.de==="iof"?"":NOME[t.de], para:NOME[t.para], tipo:t.de==="entra"?"entra":t.de==="sal"?"salario":t.de==="iof"?"iof":"pix",
+    const pix=tr.map(t=>({data:t.d, de:t.de==="sal"?"Salário":t.de==="13"?"BB (13º)":t.de==="entra"||t.de==="iof"?"":NOME[t.de], para:NOME[t.para], tipo:t.de==="entra"?"entra":t.de==="sal"?"salario":t.de==="iof"?"iof":t.de==="13"&&t.para==="bb"?"13":"pix",
       valor:cent(t.v), iof:cent(t.iof), total:cent(t.v+t.iof), obs:t.obs}));
     return {card:card, detalhe:detalhe, pix:pix};
   }
@@ -2682,6 +2724,8 @@
       }
     };
     corpo.onchange=e=>{
+      const c13=e.target.closest("[data-13]");
+      if(c13){ dados.data13=dados.data13||{}; dados.data13[c13.dataset["13"]]=c13.value||""; salvar(); render(); avisar(c13.value?"13º no BB em "+diaMes(c13.value)+" — a estratégia foi refeita.":"13º fora da estratégia."); return; }
       const la=e.target.closest("[data-livre-ate]");
       if(la){ dados.livreAte=dados.livreAte||{}; if(la.value) dados.livreAte[la.dataset.livreAte]=la.value; else delete dados.livreAte[la.dataset.livreAte];
         salvar(); render(); avisar(la.value?"Saldo do BB livre até "+diaMes(la.value)+" — a estratégia foi refeita.":"Saldo do BB fora da estratégia."); return; }
@@ -2735,6 +2779,7 @@
     dados.chequeUsadosEm= d.chequeUsadosEm||{};
     dados.emprestimo  = d.emprestimo||null;
     dados.livreAte    = d.livreAte||{};
+    dados.data13      = d.data13||{};
     dados.estValor    = d.estValor||{};
     dados.pixFimSemana= !!d.pixFimSemana;
     dados.invest      = d.invest||null;
@@ -9057,6 +9102,10 @@
       salvar(); render(); const cx=$("#modalCaixa"); if(cx) cx.innerHTML=detalheEstrategia();
       avisar(ev?"Valor do Pix atualizado — IOF recalculado.":"Dias do Santander atualizados — estratégia refeita."); return;
     }
+    const c13=e.target.closest&&e.target.closest("#modalCaixa [data-13]");
+    if(c13){ dados.data13=dados.data13||{}; dados.data13[c13.dataset["13"]]=c13.value||"";
+      salvar(); render(); const cx=$("#modalCaixa"); if(cx) cx.innerHTML=detalheEstrategia();
+      avisar(c13.value?"13º no BB em "+diaMes(c13.value)+" — estratégia refeita.":"13º fora da estratégia."); return; }
     const la=e.target.closest&&e.target.closest("#modalCaixa [data-livre-ate]"); if(!la) return;
     dados.livreAte=dados.livreAte||{}; if(la.value) dados.livreAte[la.dataset.livreAte]=la.value; else delete dados.livreAte[la.dataset.livreAte];
     salvar(); render(); const cx=$("#modalCaixa"); if(cx) cx.innerHTML=detalheEstrategia();
