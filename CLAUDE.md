@@ -25,12 +25,19 @@ Trabalho no PC: ver bicalho743/meu-enxoval-em-dia/docs/CLAUDE-NO-PC.md (guia de 
 - Trabalhe numa branch e leve para a `main` por PR (squash), como nos PRs anteriores.
 
 ## Onde paramos (10/12/2026)
-- **BUILD 49 (nesta branch):** notificações do celular (MacroDroid → função `notificacao` → tabela `notificacoes`) viram
-  lançamentos "pelo celular" (`l.cel`): Itaú (Pix, débito), BB (Pix; crédito → Altus) e Samsung Wallet (Altus, débito Itaú).
-  `lerNotificacao` entende o texto; `buscarNotificacoes` roda ao abrir/voltar ao app; extrato (`gravarLinhas`) e fatura
-  (`conciliarCartao`) conferem pelo valor e data (até 4 dias) e tiram a marca. Instalação: `supabase/LEIA-ME.md`.
-  Falta: rodar o SQL, publicar a função, criar o secret `NOTIF_SECRET` e montar a macro no MacroDroid.
-- Pergunta em aberto: a estratégia "10 dias sem juros" não conta receitas futuras (ex.: 13º ainda não pago).
+- **No ar: BUILD 52:** notificações do celular (MacroDroid → função `notificacao` →
+  tabela `notificacoes`) viram lançamentos "pelo celular" (`l.cel`): Itaú (Pix, débito), BB (Pix; crédito → Altus) e
+  Samsung Wallet (Altus, débito Itaú). `lerNotificacao` entende o texto; `buscarNotificacoes` roda ao abrir/voltar ao app;
+  extrato (`gravarLinhas`) e fatura (`conciliarCartao`) conferem pelo valor e data (até 4 dias) e tiram a marca; no BB o
+  lançamento do celular abate o saldo como o manual (`manuaisForaDoExtrato`). Instalação: `supabase/LEIA-ME.md`.
+- **No ar:** BUILD 51: "Saldo em conta" (`saldoTotalContas`) usa o mesmo saldo do painel dos bancos (com o lançamento
+  manual fora do extrato). Previsão do mês tem "Exportar previsões (.xlsx)" (`exportarPrevisoes`: aba Resumo + uma por mês).
+- BUILD 50: lançamento manual do BB/Santander (ex.: fatura paga hoje) abate o saldo do extrato do dia em
+  diante até o extrato trazer o débito (mesmo valor, ou soma dos débitos de cartão do dia) — `manuaisForaDoExtrato`.
+- BUILD 49. Estratégia "10 dias sem juros" conta o 13º ainda não recebido (`previsto13`): líquido do
+  contracheque do 13º (ou linha "13º" das receitas esperadas) entra no BB na data de `dados.data13[ano]` (padrão 18/12;
+  campo na janela da estratégia; vazio = não contar) e abate a dívida de quem a carrega. Migração versão 23: saldo do BB
+  de 10/12/2026 passou de −3.045,83 para −13.222,86 (fatura Altus R$ 10.177,03 paga no BB, fora do extrato).
 
 ## Onde paramos (30/11/2026)
 - **No ar:** BUILD 46. Extrato novo do Itaú: o PDF traz o saldo do dia sem o sinal; `sinalSaldosItauNovo` descobre o
