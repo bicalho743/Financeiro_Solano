@@ -107,3 +107,60 @@ No app: menu ⋯ › **Backups diários na nuvem…** › escolha o dia:
 select dia, chave, atualizado_em, pg_size_pretty(pg_column_size(valor)::bigint) from livro_caixa_backup order by dia desc;
 select * from cron.job_run_details where command like '%backup_livro_caixa%' order by start_time desc limit 5;
 ```
+
+---
+
+# Notificações do celular viram lançamentos (Itaú, BB, Samsung Wallet)
+
+O celular (Android) manda cada aviso de Pix, compra no débito e compra no cartão para o Supabase; o Financeiro, ao abrir,
+transforma em lançamento marcado **"pelo celular"**:
+
+| Aviso | Vira |
+|---|---|
+| Itaú — Pix enviado/recebido, compra no débito | lançamento na conta **Itaú** |
+| BB — Pix enviado/recebido, débito | lançamento na conta **BB** (o saldo do BB soma até o próximo extrato) |
+| BB — compra no crédito (Ourocard/Altus) | compra no cartão **Altus** |
+| Samsung Wallet — Altus | compra no cartão **Altus** |
+| Samsung Wallet — débito Itaú | lançamento na conta **Itaú** |
+
+O mesmo gasto avisado por dois apps (Wallet e banco) em até 15 minutos entra uma vez só. Promoções, agendamentos,
+compras negadas e avisos sem "R$" são ignorados. O que o app não entender fica em **menu ⋯ › Notificações do celular**.
+
+Quando o extrato (Itaú/BB) ou a fatura (Altus) for importado, cada lançamento do celular é conferido pelo valor e pela data
+(até 4 dias): passa a ter o nome do banco, mantém a categoria escolhida e não duplica.
+
+## 1. Tabela (uma vez)
+SQL Editor › cole `supabase/notificacoes.sql` › *Run*.
+
+## 2. Função
+Edge Functions › *Deploy a new function* › *Via editor* › nome **`notificacao`** › cole `supabase/functions/notificacao/index.ts` › *Deploy*.
+Em *Details*, **desligue "Verify JWT"** (quem protege é a senha).
+
+## 3. Secret
+Edge Functions › **Secrets** › `NOTIF_SECRET` = uma senha longa qualquer (ex.: 30 letras e números).
+`LC_USER_ID` já existe (do resumo do WhatsApp).
+
+## 4. MacroDroid no celular
+1. Instale o **MacroDroid** (Play Store). Abra e dê a permissão de **acesso às notificações** quando ele pedir.
+2. Configurações do Android › Bateria › MacroDroid › **Sem restrições** (senão o Android fecha o app e perde avisos).
+3. **Adicionar macro**:
+   - **Gatilho:** *Notificação* › *Notificação recebida* › *Selecionar aplicativos*: **Itaú**, **BB** e **Samsung Wallet**
+     (pode marcar também o Itaú Cartões, se usar) › *Qualquer conteúdo*.
+   - **Ação:** *Aplicativos* › *Requisição HTTP*:
+     - Método: **POST**
+     - URL: `https://cxdbrmjrwusgzikfyugf.supabase.co/functions/v1/notificacao`
+     - Cabeçalho: `x-notif-secret` = a senha do passo 3
+     - Corpo: tipo **application/json**, conteúdo:
+       ```
+       {"app":"[not_app_name]","titulo":"[not_title]","texto":"[notification]"}
+       ```
+       (use o botão de "..." / variáveis do MacroDroid para inserir *Nome do app*, *Título* e *Texto da notificação*
+       se os nomes acima aparecerem diferentes na sua versão)
+   - Nome da macro: `Financeiro`. Salvar.
+4. Teste: faça um Pix pequeno ou uma compra, abra o Financeiro e veja o aviso "Do celular: …".
+   Se aparecer em "não entendidas", mande o print do aviso para o app aprender a ler.
+
+## Limites
+- Só Android (o iPhone não deixa apps lerem notificações de outros apps).
+- Celular sem internet na hora: o MacroDroid tenta só uma vez. Nada se perde, porque o extrato importado depois traz o lançamento.
+- O texto da notificação vai para o seu Supabase e é apagado da fila assim que o app o lê.

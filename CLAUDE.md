@@ -12,7 +12,8 @@ Trabalho no PC: ver bicalho743/meu-enxoval-em-dia/docs/CLAUDE-NO-PC.md (guia de 
 - Publicação: **GitHub Pages** em https://bicalho743.github.io/Financeiro_Solano/ (sai sozinho a cada push na `main`).
 - Supabase: projeto `cxdbrmjrwusgzikfyugf`; login com Google; dados na tabela `livro_caixa` (chave
   `financeiro-solano:v1`, JSON inteiro em `valor`) e backup diário em `livro_caixa_backup` (`supabase/backup-diario.sql`).
-  Funções: `supabase/functions/cotacoes` (cotações da B3) e `resumo-whatsapp`.
+  Funções: `supabase/functions/cotacoes` (cotações da B3), `resumo-whatsapp` e `notificacao` (avisos do celular → tabela
+  `notificacoes`, `supabase/notificacoes.sql`).
 - Não tem bundle, loja, Codemagic, Expo, RevenueCat nem Render.
 
 ## Regras do código
@@ -22,6 +23,14 @@ Trabalho no PC: ver bicalho743/meu-enxoval-em-dia/docs/CLAUDE-NO-PC.md (guia de 
 - Conferir antes de publicar: extrair o maior `<script>` e rodar `node --check`; abrir no Playwright em 390 px
   (celular) e 1366 px (computador) com o Supabase simulado (dados de teste), sem erros na página.
 - Trabalhe numa branch e leve para a `main` por PR (squash), como nos PRs anteriores.
+
+## Onde paramos (10/12/2026)
+- **BUILD 49 (nesta branch):** notificações do celular (MacroDroid → função `notificacao` → tabela `notificacoes`) viram
+  lançamentos "pelo celular" (`l.cel`): Itaú (Pix, débito), BB (Pix; crédito → Altus) e Samsung Wallet (Altus, débito Itaú).
+  `lerNotificacao` entende o texto; `buscarNotificacoes` roda ao abrir/voltar ao app; extrato (`gravarLinhas`) e fatura
+  (`conciliarCartao`) conferem pelo valor e data (até 4 dias) e tiram a marca. Instalação: `supabase/LEIA-ME.md`.
+  Falta: rodar o SQL, publicar a função, criar o secret `NOTIF_SECRET` e montar a macro no MacroDroid.
+- Pergunta em aberto: a estratégia "10 dias sem juros" não conta receitas futuras (ex.: 13º ainda não pago).
 
 ## Onde paramos (30/11/2026)
 - **No ar:** BUILD 46. Extrato novo do Itaú: o PDF traz o saldo do dia sem o sinal; `sinalSaldosItauNovo` descobre o

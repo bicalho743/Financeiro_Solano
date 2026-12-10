@@ -1294,6 +1294,7 @@
           <button id="btBackup">Salvar backup</button>
           <button id="btRestaurar">Restaurar backup</button>
           <button id="btBackupNuvem">Backups diários na nuvem…</button>
+          <button id="btNotifCel">Notificações do celular…</button>
           <hr>
           <button id="btSairMenu" class="so-cel">Sair da conta</button>
           <button id="btLimpar" class="perigo">Limpar tudo…</button>
@@ -1374,7 +1375,7 @@
 
   // versão deste código: grava junto com os dados. Um app aberto há tempo (outra aba, celular) com versão antiga
   // não deve salvar por cima — ele perderia o que a versão nova guarda (ex.: viagens). Antes de salvar, confere.
-  const BUILD = 48;
+  const BUILD = 49;
   async function buildNaNuvem(){
     try{ const {data}=await sb.from("livro_caixa").select("b:valor->build").eq("user_id",sbUser.id).eq("chave",CHAVE).maybeSingle(); return +(data&&data.b)||0; }
     catch(e){ return 0; }
@@ -2739,6 +2740,8 @@
     dados.pixFimSemana= !!d.pixFimSemana;
     dados.invest      = d.invest||null;
     dados.extratoCob  = d.extratoCob||{};
+    dados.notifVistas = d.notifVistas||[];
+    dados.notifNao    = d.notifNao||[];
     dados.versao      = d.versao||0;
   }
   async function carregar(){
@@ -2860,11 +2863,105 @@
     dados.lancamentos.forEach(l=>{ if(l.origem==="bb"&&ehEncargoCheque(l.hist)&&l.categoria!=="IOF e taxas"&&!l.catManual){ l.categoria="IOF e taxas"; n++; } });
     return n;
   }
-  // último saldo conhecido de uma conta (até hoje): Itaú/BB pelo extrato; Santander digitado na Visão geral
+  /* ================= notificações do celular =================
+     MacroDroid (celular) → função "notificacao" do Supabase → tabela notificacoes → aqui, ao abrir o app.
+     Itaú (Pix, débito), BB e Samsung Wallet (Altus, débito Itaú) viram lançamentos marcados "pelo celular" (l.cel).
+     Ao importar o extrato (Itaú/BB) ou a fatura (Altus), o lançamento do celular é reconhecido pelo valor e pela data
+     (até 4 dias) e passa a ser o do banco: não duplica e guarda a categoria escolhida. */
+  const semAcento = s => String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"");
+  const dataLocalDe = ts => { const d=new Date(ts); return isNaN(d)?hojeISO():new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10); };
+  const horaLocalDe = ts => { const d=new Date(ts); return isNaN(d)?"":String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); };
+  // {ignorar:true} = não é movimento (promoção, agendamento, compra negada…); sem origem = não entendi
+  function lerNotificacao(n){
+    const tit=String(n.titulo||"").replace(/\s+/g," ").trim(), txt=String(n.texto||"").replace(/\s+/g," ").trim();
+    const T=semAcento(tit+" | "+txt), A=semAcento(n.app||"").toLowerCase();
+    const mv=T.match(/R\$\s*-?\s*([\d.]+,\d{2})/); if(!mv) return {ignorar:true};
+    const v=Math.abs(numero(mv[1])); if(!v) return {ignorar:true};
+    if(/agendad|programad|recusad|negad|nao (foi )?aprovad|nao autorizad|cancelad|limite disponivel|fatura (fechou|fechada|disponivel|vence)|vencimento|pre-?aprovad|oferta|cashback|saldo (disponivel|atual)/i.test(T)) return {ignorar:true};
+    const app=/wallet|samsung/.test(A)?"wallet":/itau/.test(A)?"itau":/\bbb\b|banco do brasil|com\.bb/.test(A)?"bb":"";
+    const fam=/altus|ourocard|5698|4691/i.test(T)?"bb":/infinite|azul|5548/i.test(T)?"itau":"";
+    const compraCredito=/compra/i.test(T)&&/credito/i.test(T)&&!/credito em conta/i.test(T);
+    let origem="", doc="";
+    const cartao=f=>{ origem="cartao"; doc=f==="bb"?"Altus (celular)":"Infinite (celular)"; };
+    if(app==="wallet"){ if(fam) cartao(fam); else if(/debito|itau/i.test(T)) origem="itau"; }
+    else if(app==="itau"){ if(fam==="itau"||compraCredito) cartao("itau"); else origem="itau"; }
+    else if(app==="bb"){ if(fam==="bb"||compraCredito) cartao("bb"); else origem="bb"; }
+    else if(fam) cartao(fam);
+    const R={titulo:tit, texto:txt};
+    if(!origem) return R;
+    // entrada ou saída
+    const ent=/voce recebeu|te enviou|enviou para voce|recebid|recebimento|deposito|credito em conta|credito de salario|proventos|transferencia recebida/i.test(T);
+    const sai=/voce enviou|enviad|pagou|pagamento|compra|debito|saque|transferencia (realizada|enviada|feita)|pix (feito|realizado)/i.test(T);
+    let sinal;
+    if(origem==="cartao"||app==="wallet"){ if(/estorno|devoluc|devolvid/i.test(T)) return R; sinal=-1; }
+    else if(ent) sinal=1; else if(sai) sinal=-1; else return R;
+    // nome de quem recebeu / pagou / onde comprou
+    const limpa=s=>String(s||"").replace(/\s*(,|\.\s|\.$|\(|\bCPF\b|\bCNPJ\b|\s-\s|\s\|\s|R\$).*$/i,"").trim();
+    let nome="", m;
+    if(app==="wallet") nome=limpa(txt.replace(/R\$.*$/,"").replace(/^(compra|pagamento)( de| aprovad[ao])?\s*/i,""));
+    if(!nome&&sinal<0&&(m=txt.match(/\bpara\s+(?!R\$)(.+)$/i))) nome=limpa(m[1]);
+    if(!nome&&sinal>0&&(m=txt.match(/^(.+?)\s+te enviou/i))) nome=limpa(m[1]);
+    if(!nome&&sinal>0&&(m=txt.match(/\bde\s+(?!R\$)([A-Za-zÀ-ú].+)$/i))) nome=limpa(m[1]);
+    if(!nome&&(m=txt.match(/\bem\s+(?!R\$)([A-Za-zÀ-ú].+)$/i))) nome=limpa(m[1]);
+    if(!nome) nome=tit;
+    nome=nome.toUpperCase().slice(0,40);
+    const pix=/\bpix\b/i.test(T);
+    const hist=origem==="cartao"?nome:pix?(origem==="itau"?"PIX TRANSF "+nome:(sinal<0?"PIX ENVIADO ":"PIX RECEBIDO ")+nome):nome;
+    return Object.assign(R,{origem:origem, doc:doc, valor:cent(sinal*v), hist:hist, data:dataLocalDe(n.recebida_em), hora:horaLocalDe(n.recebida_em)});
+  }
+  // conferido pelo extrato/fatura: deixa de ser "do celular"
+  function tiraCel(l){
+    delete l.cel; delete l.celEm;
+    l.obs=String(l.obs||"").replace(/\s*·?\s*pelo celular[^·]*/i,"").replace(/^\s*·\s*/,"").trim();
+  }
+  let buscandoNotif=false;
+  async function buscarNotificacoes(){
+    if(!sbUser||buscandoNotif||recarregando) return;
+    buscandoNotif=true;
+    try{
+      const {data,error}=await sb.from("notificacoes").select("id,recebida_em,app,titulo,texto").eq("user_id",sbUser.id).order("id").limit(200);
+      if(error||!data||!data.length) return;
+      dados.notifVistas=dados.notifVistas||[];
+      const vistas=new Set(dados.notifVistas.map(String)), ids=new Set(dados.lancamentos.map(l=>l.id));
+      let novos=0; const nao=[], txt=[];
+      data.forEach(n=>{
+        if(vistas.has(String(n.id))) return;
+        vistas.add(String(n.id)); dados.notifVistas.push(n.id);
+        const r=lerNotificacao(n);
+        if(r.ignorar) return;
+        if(!r.origem){ nao.push({em:n.recebida_em, app:n.app, titulo:r.titulo, texto:r.texto}); return; }
+        // o mesmo gasto avisado duas vezes (Samsung Wallet e app do banco, ou notificação atualizada): mesma conta e valor em até 15 min
+        const ms=new Date(n.recebida_em).getTime();
+        if(dados.lancamentos.some(l=>l.cel&&l.origem===r.origem&&Math.abs(l.valor-r.valor)<0.005&&Math.abs((l.celEm||0)-ms)<15*6e4&&
+          (r.origem!=="cartao"||famCartao(l)===famCartao(r)))) return;
+        const id="cel|"+n.id; if(ids.has(id)) return; ids.add(id);
+        const c=classificar(r.hist,r.valor);
+        dados.lancamentos.push({id:id, data:r.data, hist:r.hist, valor:r.valor, doc:r.doc, categoria:c.categoria, vinculo:"PF",
+          obs:"pelo celular"+(r.hora?" "+r.hora:""), origem:r.origem, cel:true, celEm:ms});
+        novos++; txt.push((r.valor<0?"−":"+")+" R$ "+brl(Math.abs(r.valor))+" "+r.hist.replace(/^PIX (TRANSF|ENVIADO|RECEBIDO) /,"Pix "));
+      });
+      if(dados.notifVistas.length>500) dados.notifVistas=dados.notifVistas.slice(-500);
+      if(nao.length) dados.notifNao=(dados.notifNao||[]).concat(nao).slice(-30);
+      dados.lancamentos.sort((a,b)=>a.data<b.data?-1:a.data>b.data?1:0);
+      await salvarImediato();
+      await sb.from("notificacoes").delete().eq("user_id",sbUser.id).in("id",data.map(n=>n.id));
+      if(novos||nao.length){
+        render();
+        avisar((novos?"Do celular: "+txt.slice(0,3).join(" · ")+(novos>3?" e mais "+(novos-3):""):"")+
+          (nao.length?(novos?" · ":"")+nao.length+" notificaç"+(nao.length===1?"ão":"ões")+" não entendida"+(nao.length===1?"":"s")+" (menu ⋯ › Notificações do celular)":""));
+      }
+    }catch(e){ console.error("notificações:",e); }
+    finally{ buscandoNotif=false; }
+  }
+  // último saldo conhecido de uma conta (até hoje): Itaú/BB pelo extrato; Santander digitado na Visão geral.
+  // BB: soma o que chegou pelas notificações do celular depois do último extrato (ainda não conferido)
   function saldoBanco(o){
     const sd=(dados.saldosDia||{})[o]||{}, hj=hojeISO();
     const d=Object.keys(sd).filter(x=>x<=hj).sort().pop();
-    return d?{v:cent(+sd[d]),data:d}:null;
+    if(!d) return null;
+    let v=+sd[d];
+    if(o==="bb") dados.lancamentos.forEach(l=>{ if(l.cel&&l.origem==="bb"&&!l.ignorado&&l.data>d&&l.data<=hj) v+=l.valor; });
+    return {v:cent(v),data:d};
   }
   function chequeBB(){ const s=saldoBanco("bb"); return s&&s.v<0?s:null; }
   /* Previsão do mês atual: a linha de cada cheque especial acompanha o saldo negativo da conta.
@@ -3311,6 +3408,13 @@
       const k=fp(iso,valor,hist);
       const ja=(livres.get(k)||[]).filter(l=>!usados.has(l)).sort((a,b)=>(a.ignorado?1:0)-(b.ignorado?1:0));
       if(ja.length){ const l=ja[0]; usados.add(l); if(!it.categoria) volta(l); if(it.tipo) l.tipo=it.tipo; if(origem!=="cartao"&&!it.categoria) l.confExtrato=true; repetidos++; return; }
+      // veio antes pela notificação do celular: mesmo valor, até 4 dias. Passa a ser o do extrato (data e nome do banco),
+      // mantendo a categoria e a observação
+      if(origem!=="cartao"&&!it.categoria){
+        const cel=dados.lancamentos.filter(l=>l.cel&&l.origem===origem&&!usados.has(l)&&Math.abs(l.valor-valor)<0.005&&Math.abs(difDias(iso,l.data))<=4)
+          .sort((a,b)=>Math.abs(difDias(iso,a.data))-Math.abs(difDias(iso,b.data)))[0];
+        if(cel){ usados.add(cel); volta(cel); cel.data=iso; cel.hist=hist; if(doc) cel.doc=doc; if(it.tipo) cel.tipo=it.tipo; cel.confExtrato=true; repetidos++; meses.add(iso.slice(0,7)); return; }
+      }
       // mesma data e valor, e a descrição foi editada no app ("PAY Reale 26/09 - BAR") ou digitada à mão/na planilha
       // ("ester de lima" para "PAY CASA 05/09"): é o mesmo lançamento, não duplica
       if(origem!=="cartao"){
@@ -3350,6 +3454,7 @@
       dados.lancamentos.push(nl); usados.add(nl);
       ids.add(id); novos++; meses.add(iso.slice(0,7));
     });
+    usados.forEach(l=>{ if(l.cel&&l.confExtrato) tiraCel(l); });
     return {novos:novos,repetidos:repetidos,prontos:prontos,corrigidos:corrigidos,voltaram:voltaram,meses:[...meses],tocados:usados};
   }
   /* O extrato novo manda: no período que ele cobre (dia seguinte ao SALDO ANTERIOR até o último lançamento),
@@ -4205,7 +4310,7 @@
       // reimportação: a mesma compra já gravada nesta fatura com outra data (regra de data mudou) — atualiza a data
       if(i<0&&opts.fatura){ const ja=dados.lancamentos.find(x=>x.origem==="cartao"&&x.fatura&&mesmaF(x)&&!usadosF.has(x)&&Math.abs(x.valor-l.valor)<0.005&&parecido(x.hist,l.hist));
         if(ja){ usadosF.add(ja); ja.data=l.data; ja.confFatura=true; ja.fatura=opts.fatura; const jx=digitados.indexOf(ja); if(jx>=0) digitados.splice(jx,1); repetidos++; return; } }
-      if(i>=0){ const x=cand.splice(i,1)[0]; usadosF.add(x); x.confFatura=true; if(opts.fatura) x.fatura=opts.fatura;
+      if(i>=0){ const x=cand.splice(i,1)[0]; usadosF.add(x); x.confFatura=true; if(x.cel) tiraCel(x); if(opts.fatura) x.fatura=opts.fatura;
         // já usado por esta fatura: não pode ser "conferido" de novo por outra compra de mesmo valor
         const jx=digitados.indexOf(x); if(jx>=0) digitados.splice(jx,1);
         repetidos++; return; }
@@ -4217,6 +4322,7 @@
       let j = perto(0.005,4); if(j<0&&opts.largo) j=perto(0.005,35); if(j<0&&opts.largo) j=perto(0.155,35);
       if(j>=0){
         const x = digitados.splice(j,1)[0];
+        if(x.cel) tiraCel(x);
         if(x.hist!==l.hist && !x.obs) x.obs = x.hist;
         if(Math.abs(x.valor-l.valor)>=0.005){ x.obs=(x.obs?x.obs+" · ":"")+"valor da planilha "+brl(x.valor); x.valor=l.valor; }
         x.hist = l.hist; x.data = l.data; x.doc = l.doc; x.origem = "cartao"; x.confFatura = true; if(opts.fatura) x.fatura=opts.fatura;
@@ -9111,6 +9217,26 @@
     avisar("App voltou para "+dm(dia)+" ("+dados.lancamentos.length+" lançamentos). Os dados de antes foram baixados num arquivo.");
   }
   $("#btBackupNuvem").onclick=backupsNuvem;
+  // notificações do celular: o que ainda não foi conferido no extrato/fatura e o que o app não entendeu
+  async function janelaNotif(){
+    await buscarNotificacoes();
+    const pend=dados.lancamentos.filter(l=>l.cel&&!l.ignorado).sort((a,b)=>(b.celEm||0)-(a.celEm||0));
+    const nao=(dados.notifNao||[]).slice().reverse();
+    const nomeO=l=>l.origem==="cartao"?(famCartao(l)==="bb"?"Altus":"Infinite"):NOMES_ORIGEM[l.origem]||l.origem;
+    const r=await modal('<h3 class="modal-tit">Notificações do celular</h3>'+
+      '<p class="modal-corpo">O MacroDroid manda os avisos do Itaú, do BB e do Samsung Wallet; o app transforma em lançamento ao abrir. '+
+      'Quando o extrato ou a fatura for importado, cada um é conferido pelo valor e pela data e deixa esta lista.</p>'+
+      '<p class="modal-corpo"><b>Ainda não conferidos ('+pend.length+')</b></p>'+
+      (pend.length?'<div style="max-height:240px;overflow:auto;font-size:13px">'+pend.map(l=>'<div style="display:flex;gap:8px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--linha,#e5e5e5)">'+
+        '<span style="flex:1;min-width:0"><b>'+esc(l.hist)+'</b><br><span class="sub">'+diaMes(l.data)+' · '+esc(nomeO(l))+' · '+esc(l.categoria)+'</span></span>'+
+        '<b style="white-space:nowrap;color:'+(l.valor<0?'var(--neg)':'var(--pos)')+'">'+brl(l.valor)+'</b></div>').join("")+'</div>':'<p class="sub">Nenhum.</p>')+
+      '<p class="modal-corpo" style="margin-top:12px"><b>Não entendidas ('+nao.length+')</b> — mande um print destas para o app aprender a ler.</p>'+
+      (nao.length?'<div style="max-height:180px;overflow:auto;font-size:13px">'+nao.map(x=>'<p style="margin:4px 0">'+esc(new Date(x.em).toLocaleString("pt-BR").slice(0,17))+' · <b>'+esc(x.app||"")+'</b> · '+esc(x.titulo)+' — '+esc(x.texto)+'</p>').join("")+'</div>':'<p class="sub">Nenhuma.</p>')+
+      '<div class="modal-acoes">'+(nao.length?'<button type="button" class="bt vazado" data-modal="limpar">Limpar não entendidas</button>':'')+
+      '<button type="button" class="bt" data-modal="cancelar">Fechar</button></div>');
+    if(r==="limpar"){ dados.notifNao=[]; salvar(); avisar("Lista de notificações não entendidas limpa."); }
+  }
+  $("#btNotifCel").onclick=janelaNotif;
   $("#btExportar").onclick=exportarPlanilha;
   $("#btExportarCsv").onclick=exportarCSV;
   $("#btCopiarPl").onclick=copiarParaPlanilha;
@@ -9164,11 +9290,13 @@
         if(dados._migrou){ delete dados._migrou; salvar(); }
         render();
         avisar("Dados carregados da nuvem.");
+        buscarNotificacoes();
       }
     }
   });
 
-  carregar().then(render);
+  carregar().then(render).then(buscarNotificacoes);
+  document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") buscarNotificacoes(); });
 })();
 </script>
 
