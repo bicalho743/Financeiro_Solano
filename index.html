@@ -1374,7 +1374,7 @@
 
   // versão deste código: grava junto com os dados. Um app aberto há tempo (outra aba, celular) com versão antiga
   // não deve salvar por cima — ele perderia o que a versão nova guarda (ex.: viagens). Antes de salvar, confere.
-  const BUILD = 49;
+  const BUILD = 50;
   async function buildNaNuvem(){
     try{ const {data}=await sb.from("livro_caixa").select("b:valor->build").eq("user_id",sbUser.id).eq("chave",CHAVE).maybeSingle(); return +(data&&data.b)||0; }
     catch(e){ return 0; }
@@ -2177,7 +2177,7 @@
     const vals=[it.v, bb?bb.v:0, st?st.v:0], tot=cent(vals.reduce((a,b)=>a+b,0)), neg=cent(vals.filter(v=>v<0).reduce((a,b)=>a+b,0));
     return '<section class="bancos"><div class="tit-secao" style="margin:0 0 6px"><h3>Saldos nos bancos</h3></div><div class="bc-grid">'+
       linha(IC_BANCO.itau+"Itaú",it,"pelos lançamentos, até "+diaMes(it.data)+tagCheque("itau",it),{conta:"itau",mes:ui.mes,alvo:"#conf",dica:"Conferir com o banco"})+
-      linha(IC_BANCO.bb+"BB",bb,(bb?"extrato de "+diaMes(bb.data):"importe o extrato do BB")+tagCheque("bb",bb),{conta:"bb",mes:ui.mes,alvo:"#conf",dica:"Ver a conta do BB"})+
+      linha(IC_BANCO.bb+"BB",bb,(bb?"extrato de "+diaMes(bb.data)+(bb.manual?" · com R$ "+brl(-bb.manual)+" lançado à mão":""):"importe o extrato do BB")+tagCheque("bb",bb),{conta:"bb",mes:ui.mes,alvo:"#conf",dica:"Ver a conta do BB"})+
       linha(IC_BANCO.santander+"Santander",st,(st?"digitado em "+diaMes(st.data):"digite o saldo quando usar")+tagCheque("santander",st)+
         '<label class="bc-aj">dias já usados neste ciclo <input class="campo" data-cq-usados="santander" type="number" min="0" max="10" value="'+
         esc(String((dados.chequeUsados||{})["santander|"+cicloCheque("santander").ini]??""))+'" placeholder="0"></label>',null,
@@ -2906,10 +2906,26 @@
     return n;
   }
   // último saldo conhecido de uma conta (até hoje): Itaú/BB pelo extrato; Santander digitado na Visão geral
+  /* BB/Santander: o saldo vem do extrato (ou digitado). Lançamento manual da conta (ex.: fatura paga hoje, que o extrato
+     importado ainda não mostra) do dia do saldo em diante abate o saldo, até o extrato trazer o débito
+     (mesmo valor num lançamento do extrato, ou a soma dos débitos de cartão/fatura do mesmo dia). */
+  function manuaisForaDoExtrato(o,desde){
+    const hj=hojeISO(), ext=dados.lancamentos.filter(l=>l.origem===o&&l.confExtrato&&!l.ignorado&&!l.manual);
+    return dados.lancamentos.filter(l=>{
+      if(l.origem!==o||!l.manual||l.ignorado||l.data<desde||l.data>hj) return false;
+      const perto=ext.filter(x=>Math.abs(difDias(x.data,l.data))<=5);
+      if(perto.some(x=>Math.abs(x.valor-l.valor)<0.01)) return false;
+      const cart=perto.filter(x=>x.valor<0&&(x.categoria===CAT_FATURA||/cart[aã]o|fatura|altus|ourocard/i.test(x.hist||"")));
+      if(cart.length&&Math.abs(cart.reduce((t,x)=>t+x.valor,0)-l.valor)<0.01) return false;
+      return true;
+    });
+  }
   function saldoBanco(o){
     const sd=(dados.saldosDia||{})[o]||{}, hj=hojeISO();
     const d=Object.keys(sd).filter(x=>x<=hj).sort().pop();
-    return d?{v:cent(+sd[d]),data:d}:null;
+    if(!d) return null;
+    const man=manuaisForaDoExtrato(o,d), aj=cent(man.reduce((t,l)=>t+l.valor,0));
+    return aj?{v:cent(+sd[d]+aj),data:d,manual:aj}:{v:cent(+sd[d]),data:d};
   }
   function chequeBB(){ const s=saldoBanco("bb"); return s&&s.v<0?s:null; }
   /* Previsão do mês atual: a linha de cada cheque especial acompanha o saldo negativo da conta.
