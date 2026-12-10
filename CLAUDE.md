@@ -24,7 +24,9 @@ Trabalho no PC: ver bicalho743/meu-enxoval-em-dia/docs/CLAUDE-NO-PC.md (guia de 
 - Trabalhe numa branch e leve para a `main` por PR (squash), como nos PRs anteriores.
 
 ## Onde paramos (10/12/2026)
-- **No ar:** BUILD 50: lançamento manual do BB/Santander (ex.: fatura paga hoje) abate o saldo do extrato do dia em
+- **No ar:** BUILD 51: "Saldo em conta" (`saldoTotalContas`) usa o mesmo saldo do painel dos bancos (com o lançamento
+  manual fora do extrato). Previsão do mês tem "Exportar previsões (.xlsx)" (`exportarPrevisoes`: aba Resumo + uma por mês).
+- BUILD 50: lançamento manual do BB/Santander (ex.: fatura paga hoje) abate o saldo do extrato do dia em
   diante até o extrato trazer o débito (mesmo valor, ou soma dos débitos de cartão do dia) — `manuaisForaDoExtrato`.
 - BUILD 49. Estratégia "10 dias sem juros" conta o 13º ainda não recebido (`previsto13`): líquido do
   contracheque do 13º (ou linha "13º" das receitas esperadas) entra no BB na data de `dados.data13[ano]` (padrão 18/12;
