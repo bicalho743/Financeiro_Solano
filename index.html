@@ -1374,7 +1374,7 @@
 
   // versão deste código: grava junto com os dados. Um app aberto há tempo (outra aba, celular) com versão antiga
   // não deve salvar por cima — ele perderia o que a versão nova guarda (ex.: viagens). Antes de salvar, confere.
-  const BUILD = 50;
+  const BUILD = 51;
   async function buildNaNuvem(){
     try{ const {data}=await sb.from("livro_caixa").select("b:valor->build").eq("user_id",sbUser.id).eq("chave",CHAVE).maybeSingle(); return +(data&&data.b)||0; }
     catch(e){ return 0; }
@@ -5161,6 +5161,37 @@
     try{ await navigator.clipboard.writeText(tsv); avisar(ls.length+" lançamentos copiados. Na planilha, clique na coluna DATA (B) e cole."); }
     catch(e){ baixar("lancamentos-"+(ui.mes||"")+".txt",tsv,"text/plain;charset=utf-8"); avisar("Não consegui copiar; baixei um arquivo .txt para você abrir e colar.",true); }
   }
+  // Previsões: uma aba de resumo (mês a mês) e uma aba por mês com contas a pagar, separado no início, receitas e anotações
+  function exportarPrevisoes(){
+    const ms=mesesPrev(); if(!ms.length){ avisar("Não há previsões para exportar.",true); return; }
+    const wb=XLSX.utils.book_new(), NUM="#,##0.00_);[Red](#,##0.00)", dt=iso=>{ if(!/^\d{4}-\d{2}-\d{2}$/.test(iso||"")) return ""; const [a,m,d]=iso.split("-").map(Number); return Date.UTC(a,m-1,d)/864e5+25569; };
+    const fmt=(ws,colsNum,colsData)=>{ const r=XLSX.utils.decode_range(ws["!ref"]); for(let i=r.s.r;i<=r.e.r;i++){
+      colsNum.forEach(c=>{ const k=XLSX.utils.encode_cell({r:i,c:c}); if(ws[k]&&typeof ws[k].v==="number") ws[k].z=NUM; });
+      colsData.forEach(c=>{ const k=XLSX.utils.encode_cell({r:i,c:c}); if(ws[k]&&typeof ws[k].v==="number") ws[k].z="dd/mm/yyyy"; }); } };
+    const res=[["PREVISÕES — RESUMO"],[],["Mês","Saldo em conta","A receber","Anotações","A pagar","Pago","Resultado previsto"]];
+    ms.forEach(ym=>{ const t=totaisPrev(dados.previsoes[ym],ym); res.push([rotuloMes(ym),t.saldo,t.receber,t.outras,t.aPagar,t.pago,t.resultado]); });
+    const wr=XLSX.utils.aoa_to_sheet(res); fmt(wr,[1,2,3,4,5,6],[]); wr["!cols"]=[{wch:16},{wch:15},{wch:13},{wch:13},{wch:14},{wch:14},{wch:18}];
+    XLSX.utils.book_append_sheet(wb,wr,"Resumo");
+    ms.forEach(ym=>{ const p=dados.previsoes[ym], t=totaisPrev(p,ym), doFx=!!receitasFluxo(ym);
+      const a=[["PREVISÃO — "+rotuloMes(ym).toUpperCase()],[],
+        ["Saldo em conta",t.saldo],["A receber",t.receber],["Anotações",t.outras],["A pagar",t.aPagar],["Pago",t.pago],["Resultado previsto",t.resultado],[],
+        ["CONTAS A PAGAR"],["Data","Descrição","Grupo","Tipo","A pagar","Pago","Situação"]];
+      (p.itens||[]).filter(x=>String(x.d||"").trim()||x.aPagar!=null||x.pago!=null).forEach(x=>a.push([dt(x.data),x.d||"",grupoPrev(x)||"",tipoPrev(x)==="var"?"variável":"fixa",
+        x.aPagar!=null?+x.aPagar:"",x.pago!=null?+x.pago:"",x.pago!=null&&x.aPagar==null?"pago":x.aPagar!=null?"em aberto":""]));
+      const fx=(p.fixos||[]).filter(x=>String(x.d||"").trim()||x.aPagar!=null||x.pago!=null);
+      if(fx.length){ a.push([],["SEPARADO NO INÍCIO DO MÊS"],["Data","Descrição","","","A pagar","Pago"]);
+        fx.forEach(x=>a.push([dt(x.data),x.d||"","","",x.aPagar!=null?+x.aPagar:"",x.pago!=null?+x.pago:""])); }
+      const rc=receitasPrev(p,ym).filter(x=>String(x.d||"").trim()||x.v!=null);
+      a.push([],["RECEITAS ESPERADAS"+(doFx?" (do Fluxo anual)":"")],["","Descrição","","","Valor","","Situação"]);
+      rc.forEach(x=>a.push(["",x.d||"","","",x.v!=null?+x.v:"","",recebida(p,x,doFx)?"recebida":"a receber"]));
+      const nt=(p.notas||[]).filter(x=>String(x.d||"").trim()||x.v!=null);
+      if(nt.length){ a.push([],["ANOTAÇÕES"],["","Descrição","","","Valor","","Situação"]); nt.forEach(x=>a.push(["",x.d||"","","",x.v!=null?+x.v:"","",x.recebido?"recebida":"em aberto"])); }
+      const ws=XLSX.utils.aoa_to_sheet(a); fmt(ws,[1,4,5],[0]);
+      ws["!cols"]=[{wch:18},{wch:44},{wch:24},{wch:10},{wch:14},{wch:14},{wch:11}];
+      XLSX.utils.book_append_sheet(wb,ws,ym); });
+    XLSX.writeFile(wb,"previsoes-"+ms[0]+"-a-"+ms[ms.length-1]+".xlsx");
+    avisar("Previsões exportadas: "+ms.length+" mes"+(ms.length===1?"":"es")+" (uma aba por mês + resumo).");
+  }
   function exportarPlanilha(){
     const ls=linhasPlanilha();
     if(!ls.length){ avisar("Não há lançamentos para exportar com esses filtros.",true); return; }
@@ -5304,7 +5335,9 @@
   // Conta negativa do BB/Santander que já virou linha de cheque especial em aberto no "A pagar" fica fora (não conta duas vezes).
   function saldoTotalContas(ym){
     const it=saldoContaApp(ym), D=it.data, p=dados.previsoes&&dados.previsoes[ym];
-    const ate=o=>{ const sd=(dados.saldosDia||{})[o]||{}, d=Object.keys(sd).filter(x=>x<=D).sort().pop(); return d?{v:cent(+sd[d]),data:d}:null; };
+    // mesmo saldo do painel "Saldos nos bancos": o do extrato menos o lançamento manual que o extrato ainda não mostra
+    const ate=o=>{ const sd=(dados.saldosDia||{})[o]||{}, d=Object.keys(sd).filter(x=>x<=D).sort().pop(); if(!d) return null;
+      const aj=manuaisForaDoExtrato(o,d).filter(l=>l.data<=D).reduce((t,l)=>t+l.valor,0); return {v:cent(+sd[d]+aj),data:d}; };
     let v=it.v; const partes=["Itaú"];
     CHEQUES.forEach(cq=>{
       const s=ate(cq.o); if(!s) return;
@@ -5518,7 +5551,8 @@
     corpo.innerHTML=
       '<p class="nota-linha">'+esc(p.aba==="criado no app"?"Mês criado no app.":"Veio da aba "+p.aba+" da planilha.")+
         ' Tudo aqui é editável e fica salvo. <b>A pagar</b>: digite o valor normal (vira saída); para entrada use +. '+
-        'O ✓ move o valor para <b>Pago</b>. Importar a planilha de novo substitui os meses que estiverem nela.</p>'+
+        'O ✓ move o valor para <b>Pago</b>. Importar a planilha de novo substitui os meses que estiverem nela. '+
+        '<button class="ver-mais" data-pexport="1" style="padding:0">Exportar previsões (.xlsx)</button></p>'+
       '<div class="pv-grid"><div>'+
         tabela("itens","Contas a pagar").replace('<div class="rolagem">',filtroTipo()+chipsPrev("itens")+'<div class="rolagem">')+
         (ui.pvTipo&&!separaBlocos("itens").length?'<p class="sub" style="margin:4px 0 0">Nenhuma conta '+(ui.pvTipo==="fixo"?"fixa":"variável")+' neste mês.</p>':'')+
@@ -5598,6 +5632,7 @@
       const ch=e.target.closest("[data-pchip]");
       if(ch){ const r=document.getElementById(ch.dataset.pchip); if(r) r.scrollIntoView({behavior:"smooth",block:"center"}); return; }
       if(e.target.closest("[data-pfluxo]")){ ui.conta="fluxo"; render(); window.scrollTo(0,0); return; }
+      if(e.target.closest("[data-pexport]")){ exportarPrevisoes(); return; }
       const va=e.target.closest("[data-pverant]");
       if(va){ ui.prevMes=va.dataset.pverant; render(); window.scrollTo(0,0); return; }
       const so=e.target.closest("th[data-pvsort]");
