@@ -2757,7 +2757,9 @@
     };
   }
 
+  let dadosAplicados=false; // só depois de carregar os dados da nuvem as notificações podem gravar (senão grava vazio por cima)
   function aplicarDados(d){
+    dadosAplicados=true;
     dados.lancamentos = d.lancamentos||[];
     dados.saldos      = d.saldos||{};
     dados.regras      = (d.regras&&d.regras.length)?d.regras:REGRAS_PADRAO.slice();
@@ -2961,7 +2963,7 @@
   }
   let buscandoNotif=false;
   async function buscarNotificacoes(){
-    if(!sbUser||buscandoNotif||recarregando) return;
+    if(!sbUser||!dadosAplicados||buscandoNotif||recarregando) return;
     buscandoNotif=true;
     try{
       const {data,error}=await sb.from("notificacoes").select("id,recebida_em,app,titulo,texto").eq("user_id",sbUser.id).order("id").limit(200);
