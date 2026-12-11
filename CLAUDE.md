@@ -12,7 +12,8 @@ Trabalho no PC: ver bicalho743/meu-enxoval-em-dia/docs/CLAUDE-NO-PC.md (guia de 
 - Publicação: **GitHub Pages** em https://bicalho743.github.io/Financeiro_Solano/ (sai sozinho a cada push na `main`).
 - Supabase: projeto `cxdbrmjrwusgzikfyugf`; login com Google; dados na tabela `livro_caixa` (chave
   `financeiro-solano:v1`, JSON inteiro em `valor`) e backup diário em `livro_caixa_backup` (`supabase/backup-diario.sql`).
-  Funções: `supabase/functions/cotacoes` (cotações da B3) e `resumo-whatsapp`.
+  Funções: `supabase/functions/cotacoes` (cotações da B3), `resumo-whatsapp` e `notificacao` (avisos do celular → tabela
+  `notificacoes`, `supabase/notificacoes.sql`).
 - Não tem bundle, loja, Codemagic, Expo, RevenueCat nem Render.
 
 ## Regras do código
@@ -24,6 +25,11 @@ Trabalho no PC: ver bicalho743/meu-enxoval-em-dia/docs/CLAUDE-NO-PC.md (guia de 
 - Trabalhe numa branch e leve para a `main` por PR (squash), como nos PRs anteriores.
 
 ## Onde paramos (10/12/2026)
+- **No ar: BUILD 52:** notificações do celular (MacroDroid → função `notificacao` →
+  tabela `notificacoes`) viram lançamentos "pelo celular" (`l.cel`): Itaú (Pix, débito), BB (Pix; crédito → Altus) e
+  Samsung Wallet (Altus, débito Itaú). `lerNotificacao` entende o texto; `buscarNotificacoes` roda ao abrir/voltar ao app;
+  extrato (`gravarLinhas`) e fatura (`conciliarCartao`) conferem pelo valor e data (até 4 dias) e tiram a marca; no BB o
+  lançamento do celular abate o saldo como o manual (`manuaisForaDoExtrato`). Instalação: `supabase/LEIA-ME.md`.
 - **No ar:** BUILD 51: "Saldo em conta" (`saldoTotalContas`) usa o mesmo saldo do painel dos bancos (com o lançamento
   manual fora do extrato). Previsão do mês tem "Exportar previsões (.xlsx)" (`exportarPrevisoes`: aba Resumo + uma por mês).
 - BUILD 50: lançamento manual do BB/Santander (ex.: fatura paga hoje) abate o saldo do extrato do dia em
