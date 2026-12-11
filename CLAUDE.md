@@ -24,8 +24,17 @@ Trabalho no PC: ver bicalho743/meu-enxoval-em-dia/docs/CLAUDE-NO-PC.md (guia de 
   (celular) e 1366 px (computador) com o Supabase simulado (dados de teste), sem erros na página.
 - Trabalhe numa branch e leve para a `main` por PR (squash), como nos PRs anteriores.
 
+## Onde paramos (11/12/2026)
+- **No ar: BUILD 52** (PR #17, squash `9dc506d`; o merge pela API do GitHub dava erro 500, foi feito pelo git e a PR fechada
+  com comentário). Na revisão entrou a trava `dadosAplicados`: `buscarNotificacoes` só grava depois de `aplicarDados`
+  (antes, voltar ao app durante o carregamento gravava a lista quase vazia por cima da nuvem; testado no Playwright).
+- **Supabase feito:** tabela `notificacoes` criada (RLS + 2 políticas) e função `notificacao` publicada (Verify JWT
+  desligado). Sem o secret ela recusa tudo (401), conferido.
+- **Depende do CEO:** criar o secret `NOTIF_SECRET` (Supabase › Edge Functions › Secrets; a senha fica só lá e no
+  MacroDroid) e configurar o MacroDroid no celular (`supabase/LEIA-ME.md`, passo 4). Depois, testar com um Pix pequeno.
+
 ## Onde paramos (10/12/2026)
-- **No ar: BUILD 52:** notificações do celular (MacroDroid → função `notificacao` →
+- BUILD 52: notificações do celular (MacroDroid → função `notificacao` →
   tabela `notificacoes`) viram lançamentos "pelo celular" (`l.cel`): Itaú (Pix, débito), BB (Pix; crédito → Altus) e
   Samsung Wallet (Altus, débito Itaú). `lerNotificacao` entende o texto; `buscarNotificacoes` roda ao abrir/voltar ao app;
   extrato (`gravarLinhas`) e fatura (`conciliarCartao`) conferem pelo valor e data (até 4 dias) e tiram a marca; no BB o
