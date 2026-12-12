@@ -37,10 +37,12 @@ Trabalho no PC: ver bicalho743/meu-enxoval-em-dia/docs/CLAUDE-NO-PC.md (guia de 
   cabeçalho `x-notif-secret` com a senha (colada pelo CEO; não passa pelo Claude).
 - **Senha feita e testada:** `NOTIF_SECRET` salvo no Supabase; "Testar ação" no MacroDroid → função respondeu **200**
   (o teste não tem "R$", então não grava nada; tabela segue vazia).
-- **12/12 – BUILD 53 no ar (PR #18):** o 1º Pix real (R$ 20, Itaú) chegou na tabela, mas o app vem como
-  "Personnalité" e `lerNotificacao` só reconhecia "itau" → corrigido (`/itau|personnalit/`). Falta o CEO abrir o
-  Financeiro e ver o lançamento "pelo celular". O Pix de R$ 89,98 de 11/12 (Itaú → BB) foi antes da macro: não veio,
-  entra pelo extrato ou à mão.
+- **12/12 – BUILD 54 no ar (PRs #18 e #19): notificações funcionando de ponta a ponta.** 1º Pix real (R$ 20, Itaú)
+  virou lançamento "PIX TRANSF ADENIZ −20 · pelo celular 09:13" (Solano – pessoal). Correções: app "Personnalité" =
+  Itaú (53); e as "não entendidas" são relidas a cada abertura (54), porque uma aba antiga do BUILD 52 ainda aberta
+  tinha jogado o Pix de volta lá. O Pix de R$ 89,98 de 11/12 (Itaú → BB) foi antes da macro: entra pelo extrato.
+- Pendente sem pressa: uma notificação de 12/12 10:36 chegou (200) e foi ignorada (sem valor "R$ 0,00" ou aviso
+  de saldo/oferta); se faltar algum gasto, conferir.
 
 ## Onde paramos (10/12/2026)
 - BUILD 52: notificações do celular (MacroDroid → função `notificacao` →
