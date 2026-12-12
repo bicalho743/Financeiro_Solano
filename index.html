@@ -1375,7 +1375,7 @@
 
   // versão deste código: grava junto com os dados. Um app aberto há tempo (outra aba, celular) com versão antiga
   // não deve salvar por cima — ele perderia o que a versão nova guarda (ex.: viagens). Antes de salvar, confere.
-  const BUILD = 52;
+  const BUILD = 53;
   async function buildNaNuvem(){
     try{ const {data}=await sb.from("livro_caixa").select("b:valor->build").eq("user_id",sbUser.id).eq("chave",CHAVE).maybeSingle(); return +(data&&data.b)||0; }
     catch(e){ return 0; }
@@ -2925,7 +2925,7 @@
     const mv=T.match(/R\$\s*-?\s*([\d.]+,\d{2})/); if(!mv) return {ignorar:true};
     const v=Math.abs(numero(mv[1])); if(!v) return {ignorar:true};
     if(/agendad|programad|recusad|negad|nao (foi )?aprovad|nao autorizad|cancelad|limite disponivel|fatura (fechou|fechada|disponivel|vence)|vencimento|pre-?aprovad|oferta|cashback|saldo (disponivel|atual)/i.test(T)) return {ignorar:true};
-    const app=/wallet|samsung/.test(A)?"wallet":/itau/.test(A)?"itau":/\bbb\b|banco do brasil|com\.bb/.test(A)?"bb":"";
+    const app=/wallet|samsung/.test(A)?"wallet":/itau|personnalit/.test(A)?"itau":/\bbb\b|banco do brasil|com\.bb/.test(A)?"bb":"";
     const fam=/altus|ourocard|5698|4691/i.test(T)?"bb":/infinite|azul|5548/i.test(T)?"itau":"";
     const compraCredito=/compra/i.test(T)&&/credito/i.test(T)&&!/credito em conta/i.test(T);
     let origem="", doc="";
