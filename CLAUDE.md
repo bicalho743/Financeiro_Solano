@@ -34,9 +34,10 @@ Trabalho no PC: ver bicalho743/meu-enxoval-em-dia/docs/CLAUDE-NO-PC.md (guia de 
   ativo; acesso a notificações ok; fora da economia de bateria. Macro **"Financeiro"**: Notificação recebida de BB,
   Personnalité (Itaú) e Samsung Wallet, texto contém `R$`, ignora em curso, sem disparos repetidos → POST
   `.../functions/v1/notificacao`, JSON `{"app":"[not_app_name]","titulo":"[not_title]","texto":"[notification]"}`,
-  cabeçalho `x-notif-secret` = `COLE_A_SENHA_AQUI` (marcador; a senha não passa pelo Claude).
-- **Depende do CEO:** criar o secret `NOTIF_SECRET` (Supabase › Edge Functions › Secrets) e colar o mesmo valor no
-  MacroDroid (macro Financeiro › Requisição HTTP › Parâmetros de cabeçalho). Depois, testar com um Pix pequeno.
+  cabeçalho `x-notif-secret` com a senha (colada pelo CEO; não passa pelo Claude).
+- **Senha feita e testada:** `NOTIF_SECRET` salvo no Supabase; "Testar ação" no MacroDroid → função respondeu **200**
+  (o teste não tem "R$", então não grava nada; tabela segue vazia).
+- **Falta só:** um Pix pequeno de verdade e abrir o Financeiro para ver o lançamento "pelo celular".
 
 ## Onde paramos (10/12/2026)
 - BUILD 52: notificações do celular (MacroDroid → função `notificacao` →
