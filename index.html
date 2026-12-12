@@ -1375,7 +1375,7 @@
 
   // versão deste código: grava junto com os dados. Um app aberto há tempo (outra aba, celular) com versão antiga
   // não deve salvar por cima — ele perderia o que a versão nova guarda (ex.: viagens). Antes de salvar, confere.
-  const BUILD = 53;
+  const BUILD = 54;
   async function buildNaNuvem(){
     try{ const {data}=await sb.from("livro_caixa").select("b:valor->build").eq("user_id",sbUser.id).eq("chave",CHAVE).maybeSingle(); return +(data&&data.b)||0; }
     catch(e){ return 0; }
@@ -2967,31 +2967,42 @@
     buscandoNotif=true;
     try{
       const {data,error}=await sb.from("notificacoes").select("id,recebida_em,app,titulo,texto").eq("user_id",sbUser.id).order("id").limit(200);
-      if(error||!data||!data.length) return;
       dados.notifVistas=dados.notifVistas||[];
       const vistas=new Set(dados.notifVistas.map(String)), ids=new Set(dados.lancamentos.map(l=>l.id));
-      let novos=0; const nao=[], txt=[];
-      data.forEach(n=>{
-        if(vistas.has(String(n.id))) return;
-        vistas.add(String(n.id)); dados.notifVistas.push(n.id);
+      let novos=0, revistas=0; const nao=[], txt=[];
+      // vira lançamento: "novo" | "nao" (não entendida) | "" (ignorada ou repetida)
+      const lancar=(n,id)=>{
         const r=lerNotificacao(n);
-        if(r.ignorar) return;
-        if(!r.origem){ nao.push({em:n.recebida_em, app:n.app, titulo:r.titulo, texto:r.texto}); return; }
+        if(r.ignorar) return "";
+        if(!r.origem) return "nao";
         // o mesmo gasto avisado duas vezes (Samsung Wallet e app do banco, ou notificação atualizada): mesma conta e valor em até 15 min
         const ms=new Date(n.recebida_em).getTime();
         if(dados.lancamentos.some(l=>l.cel&&l.origem===r.origem&&Math.abs(l.valor-r.valor)<0.005&&Math.abs((l.celEm||0)-ms)<15*6e4&&
-          (r.origem!=="cartao"||famCartao(l)===famCartao(r)))) return;
-        const id="cel|"+n.id; if(ids.has(id)) return; ids.add(id);
+          (r.origem!=="cartao"||famCartao(l)===famCartao(r)))) return "";
+        if(ids.has(id)) return ""; ids.add(id);
         const c=classificar(r.hist,r.valor);
         dados.lancamentos.push({id:id, data:r.data, hist:r.hist, valor:r.valor, doc:r.doc, categoria:c.categoria, vinculo:"PF",
           obs:"pelo celular"+(r.hora?" "+r.hora:""), origem:r.origem, cel:true, celEm:ms});
         novos++; txt.push((r.valor<0?"−":"+")+" R$ "+brl(Math.abs(r.valor))+" "+r.hist.replace(/^PIX (TRANSF|ENVIADO|RECEBIDO) /,"Pix "));
+        return "novo";
+      };
+      // as não entendidas são lidas de novo: uma versão nova do app pode entender (ex.: app "Personnalité" = Itaú, BUILD 53)
+      if((dados.notifNao||[]).length){
+        const fica=dados.notifNao.filter(x=>lancar({recebida_em:x.em, app:x.app, titulo:x.titulo, texto:x.texto},"cel|"+x.em)==="nao");
+        revistas=dados.notifNao.length-fica.length; dados.notifNao=fica;
+      }
+      const fila=(!error&&data)||[];
+      if(!fila.length&&!revistas) return;
+      fila.forEach(n=>{
+        if(vistas.has(String(n.id))) return;
+        vistas.add(String(n.id)); dados.notifVistas.push(n.id);
+        if(lancar(n,"cel|"+n.id)==="nao"){ const r=lerNotificacao(n); nao.push({em:n.recebida_em, app:n.app, titulo:r.titulo, texto:r.texto}); }
       });
       if(dados.notifVistas.length>500) dados.notifVistas=dados.notifVistas.slice(-500);
       if(nao.length) dados.notifNao=(dados.notifNao||[]).concat(nao).slice(-30);
       dados.lancamentos.sort((a,b)=>a.data<b.data?-1:a.data>b.data?1:0);
       await salvarImediato();
-      await sb.from("notificacoes").delete().eq("user_id",sbUser.id).in("id",data.map(n=>n.id));
+      if(fila.length) await sb.from("notificacoes").delete().eq("user_id",sbUser.id).in("id",fila.map(n=>n.id));
       if(novos||nao.length){
         render();
         avisar((novos?"Do celular: "+txt.slice(0,3).join(" · ")+(novos>3?" e mais "+(novos-3):""):"")+
