@@ -37,8 +37,10 @@ Trabalho no PC: ver bicalho743/meu-enxoval-em-dia/docs/CLAUDE-NO-PC.md (guia de 
   cabeçalho `x-notif-secret` com a senha (colada pelo CEO; não passa pelo Claude).
 - **Senha feita e testada:** `NOTIF_SECRET` salvo no Supabase; "Testar ação" no MacroDroid → função respondeu **200**
   (o teste não tem "R$", então não grava nada; tabela segue vazia).
-- **Falta só (CEO testa em 12/12):** um Pix pequeno de verdade e abrir o Financeiro para ver o lançamento "pelo
-  celular". Se não aparecer: ver logs da função `notificacao` e a tabela `notificacoes` no Supabase.
+- **12/12 – BUILD 53 no ar (PR #18):** o 1º Pix real (R$ 20, Itaú) chegou na tabela, mas o app vem como
+  "Personnalité" e `lerNotificacao` só reconhecia "itau" → corrigido (`/itau|personnalit/`). Falta o CEO abrir o
+  Financeiro e ver o lançamento "pelo celular". O Pix de R$ 89,98 de 11/12 (Itaú → BB) foi antes da macro: não veio,
+  entra pelo extrato ou à mão.
 
 ## Onde paramos (10/12/2026)
 - BUILD 52: notificações do celular (MacroDroid → função `notificacao` →
