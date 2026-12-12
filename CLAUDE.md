@@ -30,8 +30,13 @@ Trabalho no PC: ver bicalho743/meu-enxoval-em-dia/docs/CLAUDE-NO-PC.md (guia de 
   (antes, voltar ao app durante o carregamento gravava a lista quase vazia por cima da nuvem; testado no Playwright).
 - **Supabase feito:** tabela `notificacoes` criada (RLS + 2 políticas) e função `notificacao` publicada (Verify JWT
   desligado). Sem o secret ela recusa tudo (401), conferido.
-- **Depende do CEO:** criar o secret `NOTIF_SECRET` (Supabase › Edge Functions › Secrets; a senha fica só lá e no
-  MacroDroid) e configurar o MacroDroid no celular (`supabase/LEIA-ME.md`, passo 4). Depois, testar com um Pix pequeno.
+- **Celular feito (via adb):** MacroDroid Pro comprado pelo CEO (o erro "país" da Play Store era cache; limpo) e
+  ativo; acesso a notificações ok; fora da economia de bateria. Macro **"Financeiro"**: Notificação recebida de BB,
+  Personnalité (Itaú) e Samsung Wallet, texto contém `R$`, ignora em curso, sem disparos repetidos → POST
+  `.../functions/v1/notificacao`, JSON `{"app":"[not_app_name]","titulo":"[not_title]","texto":"[notification]"}`,
+  cabeçalho `x-notif-secret` = `COLE_A_SENHA_AQUI` (marcador; a senha não passa pelo Claude).
+- **Depende do CEO:** criar o secret `NOTIF_SECRET` (Supabase › Edge Functions › Secrets) e colar o mesmo valor no
+  MacroDroid (macro Financeiro › Requisição HTTP › Parâmetros de cabeçalho). Depois, testar com um Pix pequeno.
 
 ## Onde paramos (10/12/2026)
 - BUILD 52: notificações do celular (MacroDroid → função `notificacao` →
