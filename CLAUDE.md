@@ -41,7 +41,7 @@ Trabalho no PC: ver bicalho743/meu-enxoval-em-dia/docs/CLAUDE-NO-PC.md (guia de 
   virou lançamento "PIX TRANSF ADENIZ −20 · pelo celular 09:13" (Solano – pessoal). Correções: app "Personnalité" =
   Itaú (53); e as "não entendidas" são relidas a cada abertura (54), porque uma aba antiga do BUILD 52 ainda aberta
   tinha jogado o Pix de volta lá. O Pix de R$ 89,98 de 11/12 (Itaú → BB) foi antes da macro: entra pelo extrato.
-- Pendente sem pressa: uma notificação de 12/12 10:36 chegou (200) e foi ignorada (sem valor "R$ 0,00" ou aviso
+- Pendente sem pressa: uma notificação de 12/12 10:36 chegou (200) e foi ignorada pela regra (ex.: aviso
   de saldo/oferta); se faltar algum gasto, conferir.
 
 ## Onde paramos (10/12/2026)
