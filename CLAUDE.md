@@ -25,6 +25,9 @@ Trabalho no PC: ver bicalho743/meu-enxoval-em-dia/docs/CLAUDE-NO-PC.md (guia de 
 - Trabalhe numa branch e leve para a `main` por PR (squash), como nos PRs anteriores.
 
 ## Onde paramos (14/12/2026)
+- **BUILD 56:** compra no cartão da categoria no mês (ex.: açougue, meninas no Altus) abate o A pagar das linhas que
+  acompanham o gasto (média e variáveis digitadas), sem entrar no Pago (sai na fatura do mês seguinte). `gastoCartaoMes`,
+  campo `x.cartao`, etiqueta "+ cartão" embaixo do Pago; editar A pagar / ✓ contam o cartão.
 - **BUILD 55:** pagamentos feitos não baixavam na Previsão do mês. Causa: o agendamento do Itaú traz o código do débito
   automático com mais dígitos que o lançamento debitado ("DA COPASA 0123…" × "DA COPASA 012…"), então `chaveExt` não
   batia, e `baixarPrevistos` só rodava ao importar. Agora: `mesmaExt` (mesmo valor e mesmo nome sem os números),
