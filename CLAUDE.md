@@ -25,6 +25,10 @@ Trabalho no PC: ver bicalho743/meu-enxoval-em-dia/docs/CLAUDE-NO-PC.md (guia de 
 - Trabalhe numa branch e leve para a `main` por PR (squash), como nos PRs anteriores.
 
 ## Onde paramos (14/12/2026)
+- **BUILD 57:** nova categoria `CAT_TEC` "Solano – Investimento Candeia Tec" (Lazer e pessoal): tudo de tecnologia
+  (`TERMOS_TEC`: Google, Facebook/Instagram, IA, nuvem, apps…). Migração 25: regras desses termos passam para ela e
+  lançamentos de Solano – pessoal/Assinaturas/Sem categoria são reclassificados (IOF fica). Samsung, Dell e Apple
+  (aparelhos) ficaram em Solano – pessoal.
 - **BUILD 56:** compra no cartão da categoria no mês (ex.: açougue, meninas no Altus) abate o A pagar das linhas que
   acompanham o gasto (média e variáveis digitadas), sem entrar no Pago (sai na fatura do mês seguinte). `gastoCartaoMes`,
   campo `x.cartao`, etiqueta "+ cartão" embaixo do Pago; editar A pagar / ✓ contam o cartão.
