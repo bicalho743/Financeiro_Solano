@@ -1376,7 +1376,7 @@
 
   // versão deste código: grava junto com os dados. Um app aberto há tempo (outra aba, celular) com versão antiga
   // não deve salvar por cima — ele perderia o que a versão nova guarda (ex.: viagens). Antes de salvar, confere.
-  const BUILD = 57;
+  const BUILD = 58;
   async function buildNaNuvem(){
     try{ const {data}=await sb.from("livro_caixa").select("b:valor->build").eq("user_id",sbUser.id).eq("chave",CHAVE).maybeSingle(); return +(data&&data.b)||0; }
     catch(e){ return 0; }
@@ -3247,12 +3247,15 @@
     p.itens=p.itens.filter(x=>!x.mes);
     grandes.forEach(c=>{
       const v=velhas.find(x=>x.cat===c);
-      p.itens.push({data:v?v.data:hj, d:c+" (no mês)", cat:c, mes:true, tipo:"var", aPagar:null, pago:gasto[c]});
+      const gc=gastoCartaoMes(c,ym), it={data:v?v.data:hj, d:c+" (no mês)", cat:c, mes:true, tipo:"var", aPagar:null, pago:gasto[c]};
+      if(gc>0.005) it.cartao=gc;   // compras no cartão da categoria: só mostradas (saem na fatura do mês seguinte)
+      p.itens.push(it);
     });
     if(miudas.length){
       const v=velhas.find(x=>x.cats), tot=cent(miudas.reduce((s,c)=>s+gasto[c],0));
-      p.itens.push({data:v?v.data:hj, d:OUTROS_MES, cats:miudas.sort((a,b)=>gasto[b]-gasto[a]), det:miudas.map(c=>[c,gasto[c]]),
-        mes:true, tipo:"var", grupo:BLOCO_OUTROS, aPagar:null, pago:tot});
+      const gc=cent(miudas.reduce((s,c)=>s+gastoCartaoMes(c,ym),0));
+      p.itens.push(Object.assign({data:v?v.data:hj, d:OUTROS_MES, cats:miudas.sort((a,b)=>gasto[b]-gasto[a]), det:miudas.map(c=>[c,gasto[c]]),
+        mes:true, tipo:"var", grupo:BLOCO_OUTROS, aPagar:null, pago:tot}, gc>0.005?{cartao:gc}:{}));
     }
     ordenarPrev(p);
     return JSON.stringify(p.itens)!==antes;
@@ -5628,7 +5631,7 @@
         '<td><input class="campo" value="'+esc(x.d+(x.cats?' ('+x.cats.join(', ')+')':''))+'" readonly tabindex="-1" aria-label="Detalhes"></td>'+
         '<td><span class="pv-tipo var" title="Gasto real do mês: sempre variável">Variável</span></td>'+
         '<td class="valor"><input class="campo"'+(x.cats?' readonly tabindex="-1"':at("aPagar"))+' value="" placeholder="—" inputmode="decimal" aria-label="A pagar"></td>'+
-        '<td class="valor pv-lanc" data-pvlanc="'+esc((x.cats||[x.cat]).join("|"))+'" title="Ver os lançamentos"><input class="campo" value="'+val(x.pago)+'" placeholder="—" readonly tabindex="-1" aria-label="Gasto no mês — ver lançamentos"></td>'+
+        '<td class="valor pv-lanc" data-pvlanc="'+esc((x.cats||[x.cat]).join("|"))+'" title="Ver os lançamentos"><input class="campo" value="'+val(x.pago)+'" placeholder="—" readonly tabindex="-1" aria-label="Gasto no mês — ver lançamentos">'+cartaoTag(x)+'</td>'+
         '<td class="acao"><button class="apagar" data-pdel="'+lista+':'+i+'" title="Tirar e não mostrar de novo neste mês" aria-label="Apagar linha">×</button></td></tr>';
       }
       if(x.media!=null) return '<tr class="pv-media" title="'+esc(ttMedia)+'">'+
