@@ -1375,7 +1375,7 @@
 
   // versão deste código: grava junto com os dados. Um app aberto há tempo (outra aba, celular) com versão antiga
   // não deve salvar por cima — ele perderia o que a versão nova guarda (ex.: viagens). Antes de salvar, confere.
-  const BUILD = 54;
+  const BUILD = 55;
   async function buildNaNuvem(){
     try{ const {data}=await sb.from("livro_caixa").select("b:valor->build").eq("user_id",sbUser.id).eq("chave",CHAVE).maybeSingle(); return +(data&&data.b)||0; }
     catch(e){ return 0; }
@@ -1868,6 +1868,13 @@
       const sb=(dados.saldosDia||{}).bb;
       if(sb&&Math.abs((+sb["2026-12-10"])-(-3045.83))<0.005) sb["2026-12-10"]=cent(-3045.83-10177.03);
       dados.versao=23; dados._migrou=true;
+    }
+    if(dados.versao<24){
+      // linhas "(média)" e "(no mês)" não se ligam a agendamento (o débito da Cemig tinha caído na média de Tâmara – pessoal)
+      Object.values(dados.previsoes||{}).forEach(p=>(p.itens||[]).concat(p.fixos||[]).forEach(x=>{
+        if((x.media!=null||x.mes)&&x.ext){ delete x.ext; delete x.origem; delete x.valorManual; }
+      }));
+      dados.versao=24; dados._migrou=true;
     }
     garantirViagens();
     dados.regras.forEach(r=>{ r.vinculo="PF"; if(!CATEGORIAS.includes(r.categoria)) r.categoria="Sem categoria"; });
@@ -3601,12 +3608,22 @@
   const histGenerico = h => /^\s*(DDA\s*)?PAG(TO)?\s*TIT|BOLETO/i.test(String(h||""));
   // valor praticamente igual ao previsto: até R$ 2 ou 1% de diferença (previsto 1.752, veio 1.752,28)
   const quaseIgual = (a,b) => Math.abs(Math.abs(a)-Math.abs(b)) <= Math.max(2, Math.abs(b)*0.01);
+  /* o mesmo débito pode vir com o código do débito automático diferente no agendamento e no lançamento
+     ("DA COPASA 0123456789" agendado, "DA COPASA 012345678" debitado): mesma conta = mesmo valor e mesmo nome sem os números */
+  const nomeExt = k => String(k||"").split("|")[0].replace(/\d+/g,"");
+  const mesmaExt = (a,b) => a===b || (!!a && !!b && a.split("|")[1]===b.split("|")[1] && nomeExt(a).length>=4 && nomeExt(a)===nomeExt(b));
+  // palavras do nome da linha que aparecem no histórico do banco ("PIX José Adau" ~ "PIX TRANSF JOSE AD10/12", "Cemig" ~ "DA CEMIG")
+  const PALAVRAS_FRACAS = new Set(["PIX","TRANSF","WHATS","AGENDADO","AGENDADA","PAGTO","PAGAMENTO","FATURA","BOLETO","CONTA","CONTAS","PARCEL","PARCELA","MEDIA","PROVISAO"]);
+  const palavrasNome = d => normTxt(String(d||"").replace(/\(m[eé]dia\)|\(no m[eê]s\)/gi," ")).split(/[^A-Z]+/).filter(w=>w.length>=4&&!PALAVRAS_FRACAS.has(w));
+  const casaNome = (d,hist) => { const h=normTxt(hist).replace(/[^A-Z]+/g," "); return palavrasNome(d).some(w=>(" "+h+" ").includes(" "+w)); };
   function gravarFuturos(futuros,origem){
     let novos=0, ligados=0; const meses=new Set();
-    const livre=i=>!i.ext && i.pago==null && i.aPagar!=null;
+    const livre=i=>!i.ext && i.pago==null && i.aPagar!=null && i.media==null && !i.mes;
     const liga=(x,f,valor,k)=>{ x.data=f.iso; x.aPagar=valor; x.ext=k; x.origem=origem; delete x.valorManual; ligados++; };
-    const maisPerto=(lista,valor)=>lista.filter(i=>livre(i)&&quaseIgual(i.aPagar,valor))
-      .sort((a,b)=>Math.abs(Math.abs(a.aPagar)-Math.abs(valor))-Math.abs(Math.abs(b.aPagar)-Math.abs(valor)))[0];
+    // com o mesmo valor, prefere a linha que tem o nome do débito (TIM 51,99 vai para a linha da TIM, não para o IPTU de 51,99)
+    const maisPerto=(lista,valor,hist)=>lista.filter(i=>livre(i)&&quaseIgual(i.aPagar,valor))
+      .sort((a,b)=>(hist?(casaNome(b.d,hist)?1:0)-(casaNome(a.d,hist)?1:0):0) ||
+        Math.abs(Math.abs(a.aPagar)-Math.abs(valor))-Math.abs(Math.abs(b.aPagar)-Math.abs(valor)))[0];
     const resto=[];
     // 1º: já ligado antes, ou a previsão tem essa conta com o mesmo valor (ou quase)
     (futuros||[]).forEach(f=>{
@@ -3628,7 +3645,7 @@
       }
       // valor corrigido à mão na previsão (ex.: boleto agendado com valor errado) não volta a ser o do extrato
       if(x){ x.data=f.iso; if(x.pago==null && !x.valorManual) x.aPagar=valor; ligados++; return; }
-      x=maisPerto(todas,valor);
+      x=maisPerto(todas,valor,f.hist);
       if(x){ liga(x,f,valor,k); return; }
       resto.push({f:f,valor:valor,k:k,p:p});
     });
@@ -3648,17 +3665,41 @@
   // o agendamento aconteceu (veio no extrato como lançamento): marca como pago na previsão
   // e, se o lançamento ainda não tem categoria própria, usa a da conta prevista ("clube" → Clube)
   function baixarPrevistos(origem){
-    let n=0;
+    let n=0; const hj=hojeISO();
     Object.keys(dados.previsoes||{}).forEach(ym=>{
-      const p=dados.previsoes[ym];
-      p.itens.concat(p.fixos).forEach(x=>{
-        if(!x.ext || x.pago!=null || x.aPagar==null) return;
-        const l=dados.lancamentos.find(l=>l.origem===(x.origem||origem) && !l.ignorado && chaveExt(l.hist,l.valor)===x.ext &&
-          Math.abs(new Date(l.data)-new Date(x.data||l.data))<=6*864e5 && l.data<=hojeISO());
+      const p=dados.previsoes[ym], todas=(p.itens||[]).concat(p.fixos||[]);
+      const usados=new Set(todas.map(x=>x.baixaLanc).filter(Boolean));
+      todas.forEach(x=>{
+        if(!x.ext || x.pago!=null || x.aPagar==null || x.media!=null || x.mes) return;
+        const l=dados.lancamentos.find(l=>l.origem===(x.origem||origem) && !l.ignorado && !usados.has(l.id) && mesmaExt(chaveExt(l.hist,l.valor),x.ext) &&
+          Math.abs(new Date(l.data)-new Date(x.data||l.data))<=6*864e5 && l.data<=hj);
         if(!l) return;
-        x.pago=Math.abs(x.aPagar); x.aPagar=null; n++;
-        const c=catRotulo(x.d); if(c && c!==l.categoria && !l.catManual) l.categoria=c;
+        // ligada pelo valor a uma conta de outro nome (IPTU 51,99 × débito da TIM 51,99): se outra linha em aberto tem o nome
+        // do débito e valor parecido, a baixa vai para ela (esta linha fica como estava, em aberto)
+        let y=x;
+        if(palavrasNome(x.d).length && !casaNome(x.d,l.hist)){
+          const outra=todas.filter(o=>o!==x&&!o.ext&&o.pago==null&&+o.aPagar<0&&o.media==null&&!o.mes&&casaNome(o.d,l.hist)&&
+            Math.abs(Math.abs(o.aPagar)-Math.abs(l.valor))<=Math.abs(o.aPagar)*0.25)
+            .sort((a,b)=>Math.abs(Math.abs(a.aPagar)-Math.abs(l.valor))-Math.abs(Math.abs(b.aPagar)-Math.abs(l.valor)))[0];
+          if(outra) y=outra;
+        }
+        y.pago=cent(Math.abs(l.valor)); y.aPagar=null; y.baixaLanc=l.id; y.data=l.data; usados.add(l.id); n++;
+        const c=catRotulo(y.d); if(c && c!==l.categoria && !l.catManual) l.categoria=c;
       });
+      /* contas digitadas sem agendamento ligado (Pix combinado, conta que veio com valor diferente do previsto): dão baixa quando
+         um débito realizado no mês tem o nome da linha no histórico e valor parecido (até 25%). Só Contas a pagar: os fixos
+         "Separado no início do mês" não mudam sozinhos */
+      const extsPagos=todas.filter(x=>x.ext).map(x=>x.ext);
+      if(ym===mesAtual()) (p.itens||[]).forEach(x=>{
+        if(x.ext || x.pago!=null || !(+x.aPagar<0) || x.media!=null || x.mes || x.acCat || x.auto || !palavrasNome(x.d).length) return;
+        const v=Math.abs(+x.aPagar);
+        const l=dados.lancamentos.filter(l=>!l.ignorado && l.valor<0 && l.origem!=="cartao" && (l.data||"").slice(0,7)===ym && realizado(l) &&
+          !usados.has(l.id) && !extsPagos.some(k=>mesmaExt(k,chaveExt(l.hist,l.valor))) && casaNome(x.d,l.hist) && Math.abs(Math.abs(l.valor)-v)<=v*0.25)
+          .sort((a,b)=>Math.abs(Math.abs(a.valor)-v)-Math.abs(Math.abs(b.valor)-v))[0];
+        if(!l) return;
+        x.pago=cent(Math.abs(l.valor)); x.aPagar=null; x.baixaLanc=l.id; x.data=l.data; usados.add(l.id); n++;
+      });
+      if(n) ordenarPrev(p);
     });
     return n;
   }
@@ -8521,7 +8562,7 @@
     corpo.classList.toggle("largo", ui.conta==="fluxo"||ui.conta==="fluxoreal"||ui.conta==="salario");
     if(ui.conta!=="fluxo"&&ui.conta!=="fluxoreal") ui.fxScroll=null;
     marcarConta();
-    if(syncChequePrev()|syncMediasPrev()|baixarPorCategoria()|syncGastosMes()) salvar();
+    if(syncChequePrev()|syncMediasPrev()|(baixarPrevistos()>0)|baixarPorCategoria()|syncGastosMes()) salvar();
     if(ui.conta==="dash"){ renderDashboard(); return; }
     if(ui.conta==="dividas"){ renderDividas(); return; }
     if(ui.conta==="prev"){ renderPrevisao(); return; }
