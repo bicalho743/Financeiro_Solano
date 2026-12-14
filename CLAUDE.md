@@ -25,6 +25,8 @@ Trabalho no PC: ver bicalho743/meu-enxoval-em-dia/docs/CLAUDE-NO-PC.md (guia de 
 - Trabalhe numa branch e leve para a `main` por PR (squash), como nos PRs anteriores.
 
 ## Onde paramos (14/12/2026)
+- **BUILD 58:** linhas "(no mês)" também mostram "+ cartão" (compras no cartão da categoria no mês; só informativo,
+  não muda A pagar nem Pago). Ex.: Candeia Tec é quase toda no cartão (Facebook Ads etc.), entra na fatura de janeiro.
 - **BUILD 57:** nova categoria `CAT_TEC` "Solano – Investimento Candeia Tec" (Lazer e pessoal): tudo de tecnologia
   (`TERMOS_TEC`: Google, Facebook/Instagram, IA, nuvem, apps…). Migração 25: regras desses termos passam para ela e
   lançamentos de Solano – pessoal/Assinaturas/Sem categoria são reclassificados (IOF fica). Samsung, Dell e Apple
