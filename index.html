@@ -1376,7 +1376,7 @@
 
   // versão deste código: grava junto com os dados. Um app aberto há tempo (outra aba, celular) com versão antiga
   // não deve salvar por cima — ele perderia o que a versão nova guarda (ex.: viagens). Antes de salvar, confere.
-  const BUILD = 56;
+  const BUILD = 57;
   async function buildNaNuvem(){
     try{ const {data}=await sb.from("livro_caixa").select("b:valor->build").eq("user_id",sbUser.id).eq("chave",CHAVE).maybeSingle(); return +(data&&data.b)||0; }
     catch(e){ return 0; }
@@ -1459,7 +1459,7 @@
     {g:"Educação", cor:"#3E6FA3", cats:["Escola / educação","Material / passeios escola"]},
     {g:"Saúde", cor:"#B5544B", cats:["Unimed","Farmácia","Saúde fora do plano"]},
     {g:"Transporte", cor:"#3B8A8C", cats:["Uber / Localiza","Gasolina","Aluguel Mobi","IPVA / multas","Seguro auto","Manutenção do carro"]},
-    {g:"Lazer e pessoal", cor:"#A65A84", cats:["Clube","Corrida","Passeios","Férias / viagem","Solano – pessoal","Tâmara – pessoal","Meninas","Pet","Vestuário"]},
+    {g:"Lazer e pessoal", cor:"#A65A84", cats:["Clube","Corrida","Passeios","Férias / viagem","Solano – pessoal","Solano – Investimento Candeia Tec","Tâmara – pessoal","Meninas","Pet","Vestuário"]},
     {g:"Transferências", cor:"#8A7566", cats:["Transferências Tâmara"]},
     {g:"Patrimônio e impostos", cor:"#56677A", cats:["Veículo (compra)","Imóveis (compra e custos)","Impostos (IR)"]},
     {g:"Fora dos cálculos", cor:"#98A2B3", cats:["Cartão de crédito","Aplicação e resgate","Transferência entre minhas contas","Cheque especial BB"]},
@@ -1468,7 +1468,7 @@
   const CATEGORIAS = GRUPOS.reduce((a,x)=>a.concat(x.cats),[]);
   // gastos do dia a dia (sem data fixa): usados no alerta de ritmo da visão geral
   const VARIAVEIS = new Set(["Supermercado","Padaria","Açougue","Sacolão / feira","Bar / restaurante","Almoço","Lanche",
-    "Uber / Localiza","Gasolina","Farmácia","Passeios","Vestuário","Solano – pessoal","Tâmara – pessoal","Meninas","Pet","Corrida"]);
+    "Uber / Localiza","Gasolina","Farmácia","Passeios","Vestuário","Solano – pessoal","Solano – Investimento Candeia Tec","Tâmara – pessoal","Meninas","Pet","Corrida"]);
   const GRUPO_DE = {};
   GRUPOS.forEach(x=>x.cats.forEach(c=>{ GRUPO_DE[c]=x.g; }));
   // <option>s agrupadas por grupo da planilha
@@ -1532,6 +1532,12 @@
   const ehTransfTamara = (h,v) => /transferid[oa]\s+t[âãa]mara/i.test(h) || (v<0 && /pix\s+transf\s+t[âãa]mara/i.test(h));
   const REGRAS_TRANSF = [["TRANSFERIDO TÂMARA","Transferências Tâmara"],["TRANSFERIDO TAMARA","Transferências Tâmara"],
     ["TRANSFERIDA TÂMARA","Transferências Tâmara"],["PIX TRANSF TAMARA","Transferências Tâmara"]];
+  const CAT_TEC = "Solano – Investimento Candeia Tec";
+  // termos do histórico do banco/cartão que são gasto de tecnologia (Candeia Tec)
+  const TERMOS_TEC = ["GOOGLE","FACEBK","FACEBOOK","INSTAGRAM","META PLATFORMS","ANTHROPIC","CLAUDE.AI","OPENAI","CHATGPT","REPLIT",
+    "FAL FEATURES","FAL.AI","KLINGAI","LOCAWEB","RENDER.COM","ELEVENLABS","RAILWAY","HEYGEN","X CORP","X DEVELOPER","KIWIFY",
+    "SUPABASE","MANYCHAT","CANVA","GITHUB","HOSTINGER","CLOUDFLARE","REGISTRO.BR","CAPCUT","MIDJOURNEY","VERCEL","CURSOR",
+    "LOVABLE","PERPLEXITY","APIFY","REVENUECAT","CODEMAGIC","EXPO.DEV","UPLOAD-POST","TIKTOK ADS"];
   const REGRAS_PADRAO = REGRAS_TRANSF.concat([
     // quitação de dívida/empréstimo no Itaú
     ["PAGTO A VISTA SALDO","Pagamento de dívidas"],
@@ -1580,11 +1586,9 @@
     ["CLUBE JARAGUA","Clube"],["AQUABEAT","Passeios"],["AZUL LINHAS","Férias / viagem"],["LATAM","Férias / viagem"],
     ["GOL LINHAS","Férias / viagem"],["HOTEL","Férias / viagem"],
     ["PETZ","Pet"],["PET CENTER","Pet"],["COBASI","Pet"],["VETERIN","Pet"],
-    ["ANTHROPIC","Solano – pessoal"],["CLAUDE.AI","Solano – pessoal"],["OPENAI","Solano – pessoal"],["REPLIT","Solano – pessoal"],
-    ["FAL FEATURES","Solano – pessoal"],["KLINGAI","Solano – pessoal"],["LOCAWEB","Solano – pessoal"],["RENDER.COM","Solano – pessoal"],
-    ["ELEVENLABS","Solano – pessoal"],["RAILWAY","Solano – pessoal"],["HEYGEN","Solano – pessoal"],["X CORP","Solano – pessoal"],
-    ["X DEVELOPER","Solano – pessoal"],["GOOGLE ONE","Solano – pessoal"],["KIWIFY","Solano – pessoal"],["VIDEOHOBBY","Solano – pessoal"],
-    ["YAPAY","Solano – pessoal"],["BASTTER","Solano – pessoal"],
+    // tecnologia (Candeia Tec): IA, nuvem, anúncios, apps — tudo vai para o investimento na empresa (pedido de 14/12/2026)
+    ...TERMOS_TEC.map(t=>[t,CAT_TEC]),
+    ["VIDEOHOBBY","Solano – pessoal"],["YAPAY","Solano – pessoal"],["BASTTER","Solano – pessoal"],
     ["TAMARA","Tâmara – pessoal"]
   ]).map(r=>({termo:r[0],categoria:r[1],vinculo:"PF",padrao:true}));
 
@@ -1876,6 +1880,19 @@
         if((x.media!=null||x.mes)&&x.ext){ delete x.ext; delete x.origem; delete x.valorManual; }
       }));
       dados.versao=24; dados._migrou=true;
+    }
+    if(dados.versao<25){
+      // nova categoria Solano – Investimento Candeia Tec: tudo de tecnologia (Google, Facebook/Instagram, IA, nuvem…) vai para ela.
+      // Regras (padrão e aprendidas) desses termos passam para a categoria; os lançamentos já classificados como
+      // Solano – pessoal, Assinaturas ou Sem categoria são reclassificados (IOF e outras categorias ficam).
+      const ehTec=h=>{ const u=" "+String(h||"").toUpperCase()+" "; return TERMOS_TEC.some(t=>u.includes(t)); };
+      dados.regras.forEach(r=>{ if(ehTec(r.termo)||TERMOS_TEC.includes(String(r.termo).toUpperCase())) r.categoria=CAT_TEC; });
+      const tem=new Set(dados.regras.map(r=>String(r.termo).toUpperCase()));
+      TERMOS_TEC.slice().reverse().forEach(t=>{ if(!tem.has(t)) dados.regras.unshift({termo:t,categoria:CAT_TEC,vinculo:"PF",padrao:true}); });
+      const DE=new Set(["Solano – pessoal","Assinaturas","Sem categoria"]); let n=0;
+      dados.lancamentos.forEach(l=>{ if(l.valor<0&&DE.has(l.categoria)&&ehTec(l.hist)){ l.categoria=CAT_TEC; n++; } });
+      dados.versao=25; dados._migrou=true;
+      if(n) setTimeout(()=>avisar(n+" lançamento"+(n===1?"":"s")+" de tecnologia passaram para "+CAT_TEC+"."),2600);
     }
     garantirViagens();
     dados.regras.forEach(r=>{ r.vinculo="PF"; if(!CATEGORIAS.includes(r.categoria)) r.categoria="Sem categoria"; });
@@ -4034,7 +4051,7 @@
   }
   // nome da linha (aba FLUXO ANUAL) → categoria do app. A ordem importa: a primeira que bater vale.
   const ROTULOS=[
-    [/pula parcela|caixinha|outras receitas/i,"Outras receitas"],[/13[ºo°]?\s*sal/i,"13º salário"],
+    [/candeia/i,CAT_TEC],[/pula parcela|caixinha|outras receitas/i,"Outras receitas"],[/13[ºo°]?\s*sal/i,"13º salário"],
     [/e-?\s?social/i,"Doméstica – e-Social"],[/vale.?transporte/i,"Doméstica – transporte"],
     [/provis[ãa]o dom[ée]stica/i,"Doméstica – provisão"],[/dom[ée]stica/i,"Doméstica – salário"],
     [/jardim|bab[áa]|diarista/i,"Diarista / jardim / extras"],
@@ -7925,7 +7942,7 @@
     if(!cand.length){ avisar("Nenhum lançamento novo entre "+diaMes(v.ini)+" e "+diaMes(v.fim)+"."); return; }
     // marca já os pagamentos presenciais (PAY, maquininha, cartão) e os que parecem de viagem; Pix para pessoas e contas fixas ficam desmarcados
     const fixas=new Set(["Moradia","Serviço doméstico","Educação","Transferências"]);
-    const marca=l=>!fixas.has(GRUPO_DE[l.categoria])&&!["Unimed","Corrida","Assinaturas","Solano – pessoal","Tâmara – pessoal","Meninas"].includes(l.categoria)&&
+    const marca=l=>!fixas.has(GRUPO_DE[l.categoria])&&!["Unimed","Corrida","Assinaturas","Solano – pessoal",CAT_TEC,"Tâmara – pessoal","Meninas"].includes(l.categoria)&&
       (/^(PAY|RSC+S*)\b/i.test(l.hist)||l.origem==="cartao"||sugereCatViagem(l.hist)!=="Outros");
     const ops=c=>CATS_VIAGEM.map(x=>'<option'+(x===c?" selected":"")+'>'+esc(x)+'</option>').join("");
     modal('<h3 class="modal-tit">Gastos de '+esc(v.nome)+'</h3>'+
