@@ -24,6 +24,15 @@ Trabalho no PC: ver bicalho743/meu-enxoval-em-dia/docs/CLAUDE-NO-PC.md (guia de 
   (celular) e 1366 px (computador) com o Supabase simulado (dados de teste), sem erros na página.
 - Trabalhe numa branch e leve para a `main` por PR (squash), como nos PRs anteriores.
 
+## Onde paramos (14/12/2026)
+- **BUILD 55:** pagamentos feitos não baixavam na Previsão do mês. Causa: o agendamento do Itaú traz o código do débito
+  automático com mais dígitos que o lançamento debitado ("DA COPASA 0123…" × "DA COPASA 012…"), então `chaveExt` não
+  batia, e `baixarPrevistos` só rodava ao importar. Agora: `mesmaExt` (mesmo valor e mesmo nome sem os números),
+  `baixarPrevistos` roda em todo `render`; linha digitada sem agendamento (Pix José Adau, Cemig com valor diferente) dá
+  baixa por nome no histórico + valor até 25% (só Contas a pagar do mês atual; fixos "Separado no início do mês" não);
+  débito ligado pelo valor a conta de outro nome (IPTU 51,99 × TIM 51,99) baixa a linha que tem o nome (`casaNome`), e
+  `gravarFuturos` prefere a linha com o nome. Migração 24: linhas "(média)"/"(no mês)" não ficam ligadas a agendamento.
+
 ## Onde paramos (11/12/2026)
 - **No ar: BUILD 52** (PR #17, squash `9dc506d`; o merge pela API do GitHub dava erro 500, foi feito pelo git e a PR fechada
   com comentário). Na revisão entrou a trava `dadosAplicados`: `buscarNotificacoes` só grava depois de `aplicarDados`
