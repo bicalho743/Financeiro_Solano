@@ -1376,7 +1376,7 @@
 
   // versão deste código: grava junto com os dados. Um app aberto há tempo (outra aba, celular) com versão antiga
   // não deve salvar por cima — ele perderia o que a versão nova guarda (ex.: viagens). Antes de salvar, confere.
-  const BUILD = 58;
+  const BUILD = 59;
   async function buildNaNuvem(){
     try{ const {data}=await sb.from("livro_caixa").select("b:valor->build").eq("user_id",sbUser.id).eq("chave",CHAVE).maybeSingle(); return +(data&&data.b)||0; }
     catch(e){ return 0; }
@@ -1893,6 +1893,16 @@
       dados.lancamentos.forEach(l=>{ if(l.valor<0&&DE.has(l.categoria)&&ehTec(l.hist)){ l.categoria=CAT_TEC; n++; } });
       dados.versao=25; dados._migrou=true;
       if(n) setTimeout(()=>avisar(n+" lançamento"+(n===1?"":"s")+" de tecnologia passaram para "+CAT_TEC+"."),2600);
+    }
+    if(dados.versao<26){
+      // extrato do Itaú de 15/12/2026 baixado só com as saídas riscou as entradas de 09 a 14/12 — voltam
+      let n=0;
+      dados.lancamentos.forEach(l=>{
+        if(l.origem==="itau"&&l.riscadoExtrato&&l.ignorado&&l.valor>0&&l.data>="2026-12-09"&&l.data<="2026-12-15"
+           &&!/duplicado/.test(l.obs||"")){ l.ignorado=false; delete l.riscadoExtrato; n++; }
+      });
+      dados.versao=26; dados._migrou=true;
+      if(n) setTimeout(()=>avisar(n+" entrada"+(n===1?"":"s")+" do Itaú "+(n===1?"voltou":"voltaram")+" (o extrato só com saídas tinha riscado)."),2800);
     }
     garantirViagens();
     dados.regras.forEach(r=>{ r.vinculo="PF"; if(!CATEGORIAS.includes(r.categoria)) r.categoria="Sem categoria"; });
@@ -3569,26 +3579,30 @@
       const d=new Date(r.saldoAnt.iso+"T12:00:00"); d.setDate(d.getDate()+1); const iso=d.toISOString().slice(0,10);
       if(iso<de) de=iso;
     }
+    // extrato baixado com filtro (só saídas ou só entradas): não diz nada do outro lado — não risca
+    const temSaida=itens.some(x=>x.valor<0), temEntrada=itens.some(x=>x.valor>0);
+    const cobre=l=>l.valor<0?temSaida:l.valor>0?temEntrada:true;
+    if(temSaida!==temEntrada) g.soUmLado=temSaida?"saídas":"entradas";
     let n=0;
     dados.lancamentos.forEach(l=>{
       if(l.origem!==origem||l.ignorado||!l.confExtrato||g.tocados.has(l)) return;
-      if(l.data<de||l.data>ate) return;
+      if(l.data<de||l.data>ate||!cobre(l)) return;
       l.ignorado=true; l.riscadoExtrato=true; n++;
     });
     dados.extratoCob=dados.extratoCob||{};
     const cob=dados.extratoCob[origem];
     dados.extratoCob[origem]={de:cob&&cob.ate&&cob.ate>=de&&cob.de<de?cob.de:de, ate:cob&&cob.ate>ate?cob.ate:ate};
-    return n+riscarNaoConfirmados(origem,de,ate,g.tocados);
+    return n+riscarNaoConfirmados(origem,de,ate,g.tocados,cobre);
   }
   /* Lançamento que não veio de extrato (planilha, cópia do app do banco) e caiu num período que o extrato cobre,
      mas o extrato não trouxe: o banco não debitou. Fica riscado para o saldo do app bater com o do banco.
      Não é apagado: se um extrato depois trouxer (Pix agendado que saiu mais tarde), ele volta sozinho.
      Lançamento digitado no app (+ Lançamento) não é mexido. */
-  function riscarNaoConfirmados(origem,de,ate,tocados){
+  function riscarNaoConfirmados(origem,de,ate,tocados,cobre){
     let n=0;
     dados.lancamentos.forEach(l=>{
       if(l.origem!==origem||l.ignorado||l.confExtrato||l.manual||(tocados&&tocados.has(l))) return;
-      if(l.data<de||l.data>ate) return;
+      if(l.data<de||l.data>ate||(cobre&&!cobre(l))) return;
       l.ignorado=true; l.riscadoExtrato=true;
       l.obs=(l.obs?l.obs+" · ":"")+"não veio no extrato até "+diaMes(ate)+" (volta se o banco lançar)"; n++;
     });
@@ -3599,7 +3613,8 @@
       (r.novos?" · "+r.prontos+" já classificado"+(r.prontos===1?"":"s"):"")+
       (r.corrigidos?" · "+r.corrigidos+" valor"+(r.corrigidos===1?"":"es")+" corrigido"+(r.corrigidos===1?"":"s"):"")+
       (r.voltaram?" · "+r.voltaram+" riscado"+(r.voltaram===1?"":"s")+" antes "+(r.voltaram===1?"voltou":"voltaram")+" (o extrato traz de novo)":"")+
-      (r.repetidos?" · "+r.repetidos+" já estava"+(r.repetidos===1?"":"m")+" aqui":"");
+      (r.repetidos?" · "+r.repetidos+" já estava"+(r.repetidos===1?"":"m")+" aqui":"")+
+      (r.soUmLado?" · o extrato veio só com as "+r.soUmLado+" (filtro do banco): o resto ficou como estava":"");
   }
 
   /* De qual banco é o extrato? Olha o conteúdo do arquivo, não o botão escolhido.

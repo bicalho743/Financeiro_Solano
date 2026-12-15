@@ -24,6 +24,12 @@ Trabalho no PC: ver bicalho743/meu-enxoval-em-dia/docs/CLAUDE-NO-PC.md (guia de 
   (celular) e 1366 px (computador) com o Supabase simulado (dados de teste), sem erros na página.
 - Trabalhe numa branch e leve para a `main` por PR (squash), como nos PRs anteriores.
 
+## Onde paramos (15/12/2026)
+- **BUILD 59:** extrato do Itaú baixado com filtro "só saídas" (sem entradas e sem SALDO DO DIA) riscava as entradas
+  já gravadas no período (`riscarForaDoExtrato`), e o Itaú caiu para −36.873,70. Agora só risca o lado (saída/entrada)
+  que o extrato traz (`cobre`, aviso "o extrato veio só com as saídas"). Migração 26: as 9 entradas do Itaú de 09 a
+  14/12 (R$ 40.888,21: Pix Solano 15.157,51 e 25.000, resgate 420,59 etc.) voltaram.
+
 ## Onde paramos (14/12/2026)
 - **BUILD 58:** linhas "(no mês)" também mostram "+ cartão" (compras no cartão da categoria no mês; só informativo,
   não muda A pagar nem Pago). Ex.: Candeia Tec é quase toda no cartão (Facebook Ads etc.), entra na fatura de janeiro.
