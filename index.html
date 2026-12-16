@@ -1376,7 +1376,7 @@
 
   // versão deste código: grava junto com os dados. Um app aberto há tempo (outra aba, celular) com versão antiga
   // não deve salvar por cima — ele perderia o que a versão nova guarda (ex.: viagens). Antes de salvar, confere.
-  const BUILD = 59;
+  const BUILD = 60;
   async function buildNaNuvem(){
     try{ const {data}=await sb.from("livro_caixa").select("b:valor->build").eq("user_id",sbUser.id).eq("chave",CHAVE).maybeSingle(); return +(data&&data.b)||0; }
     catch(e){ return 0; }
@@ -1903,6 +1903,15 @@
       });
       dados.versao=26; dados._migrou=true;
       if(n) setTimeout(()=>avisar(n+" entrada"+(n===1?"":"s")+" do Itaú "+(n===1?"voltou":"voltaram")+" (o extrato só com saídas tinha riscado)."),2800);
+    }
+    if(estenderFluxo()) dados._migrou=true;
+    if(dados.versao<27){
+      // 16/12/2026: o 1/3 de férias de fev/2027 foi digitado na Visão geral, que sem 2027 no fluxo gravou no previsto
+      // padrão (valia para todos os meses fora do fluxo). Volta o padrão; o 1/3 vai para a linha de Férias de fev/2027.
+      if(dados.orcamento&&Math.abs((+dados.orcamento["Salário"]||0)-44948.49)<0.01) dados.orcamento["Salário"]=31000;
+      const fx=dados.fluxo, f=fx&&(fx.meses||[]).includes("2027-02")&&linhaFluxoFerias(fx,true);
+      if(f&&!f.v["2027-02"]) f.v["2027-02"]=13948.49;
+      dados.versao=27; dados._migrou=true;
     }
     garantirViagens();
     dados.regras.forEach(r=>{ r.vinculo="PF"; if(!CATEGORIAS.includes(r.categoria)) r.categoria="Sem categoria"; });
@@ -5865,6 +5874,64 @@
   }
 
   /* ================= fluxo anual (aba FLUXO ANUAL) ================= */
+  // linhas de receita do fluxo: Salário, Férias (1/3) e 13º
+  const fxRec = fx => fx.linhas.filter(l=>l.tipo==="i"&&l.lado==="rec");
+  const linhaFluxoSalario = fx => fxRec(fx).find(l=>/^SALARIO\b/.test(normTxt(l.rot||"")))
+    || fxRec(fx).find(l=>l.cat==="Salário"&&!/FERIAS|13/.test(normTxt(l.rot||"")));
+  const linhaFluxo13 = fx => fxRec(fx).find(l=>/13/.test(normTxt(l.rot||"")))||fxRec(fx).find(l=>l.cat==="13º salário");
+  // linha "Férias (1/3 + adicional, líquido)"; criar=true cria logo depois do Salário se não existir
+  function linhaFluxoFerias(fx,criar){
+    let f=fxRec(fx).find(l=>/FERIAS/.test(normTxt(l.rot||"")));
+    if(!f&&criar){
+      const s=linhaFluxoSalario(fx), i=s?fx.linhas.indexOf(s):fx.linhas.findIndex(l=>l.lado==="rec");
+      f={tipo:"i", rot:"Férias (1/3 + adicional, líquido)", cat:"Salário", lado:"rec", v:{}};
+      fx.linhas.splice(i+1,0,f);
+    }
+    return f||null;
+  }
+  // a partir de outubro, o fluxo ganha os 12 meses do ano seguinte, com o valor do mesmo mês do ano anterior
+  // (itens que não se repetem — quitação, estorno, pula parcela, venda, empréstimo recebido, férias — ficam vazios)
+  function estenderFluxo(){
+    const fx=dados.fluxo; if(!fx||!Array.isArray(fx.meses)||!fx.meses.length) return false;
+    const hoje=mesAtual(); if(+hoje.slice(5,7)<10) return false;
+    const prox=String(+hoje.slice(0,4)+1), novos=[];
+    for(let m=1;m<=12;m++){ const ym=prox+"-"+String(m).padStart(2,"0"); if(!fx.meses.includes(ym)) novos.push(ym); }
+    if(!novos.length) return false;
+    const naoRepete=/QUITA|ESTORNO|PULA|VENDA|EMPRESTIMO RECEBIDO|FERIAS/;
+    fx.linhas.forEach(l=>{
+      if(l.tipo==="g"||!l.v||naoRepete.test(normTxt(l.rot||""))) return;
+      novos.forEach(ym=>{ const ant=(+ym.slice(0,4)-1)+ym.slice(4), v=+l.v[ant]; if(v) l.v[ym]=v; });
+    });
+    fx.meses=fx.meses.concat(novos).sort();
+    return true;
+  }
+  // contracheque em PDF importado → Fluxo projetado. O salário do mês cai no mês seguinte (5º dia útil):
+  // Salário = líquido + consignado − 1/3 de férias; Férias = o 1/3 de férias; o 13º vai na linha do 13º no próprio mês.
+  function fluxoDoContracheque(ym){
+    const fx=dados.fluxo, S=dados.salarios; if(!fx||!S||!S.pdfs) return "";
+    const docs=Object.values(S.pdfs).filter(d=>d.ym===ym), partes=[];
+    const liqDoc=d=>d.tot.liq!=null?d.tot.liq:cent((d.tot.v||d.itens.filter(x=>x.tipo==="v").reduce((s,x)=>s+x.valor,0))
+                                                   -(d.tot.d||d.itens.filter(x=>x.tipo==="d").reduce((s,x)=>s+x.valor,0)));
+    const reg=docs.filter(d=>!sal13Ano(d.titulo)), d13=docs.filter(d=>sal13Ano(d.titulo));
+    const t=proxMes(ym);
+    if(reg.length&&fx.meses.includes(t)){
+      let liq=0, consig=0, ferias=0;
+      reg.forEach(d=>{ liq+=liqDoc(d);
+        d.itens.forEach(x=>{ const n=normTxt(x.desc);
+          if(x.tipo==="d"&&/^BANCO.*EMP/.test(salChave(x.desc))) consig+=x.valor;
+          if(x.tipo==="v"&&/1\/3\s*F|FERIAS/.test(n)) ferias+=x.valor; }); });
+      const s=linhaFluxoSalario(fx);
+      if(s){ s.v[t]=cent(liq+consig-ferias); partes.push("Salário de "+abrevMes(t)+" R$ "+brl(s.v[t])); }
+      const f=linhaFluxoFerias(fx,ferias>0);
+      if(ferias>0){ f.v[t]=cent(ferias); partes.push("férias R$ "+brl(f.v[t])); }
+      else if(f) delete f.v[t];
+    }
+    if(d13.length&&fx.meses.includes(ym)){
+      const l=linhaFluxo13(fx);
+      if(l){ l.v[ym]=cent(d13.reduce((s,d)=>s+liqDoc(d),0)); partes.push("13º de "+abrevMes(ym)+" R$ "+brl(l.v[ym])); }
+    }
+    return partes.length?" · no Fluxo projetado: "+partes.join(", "):"";
+  }
   function fluxoDoZero(){
     const ano=String(new Date().getFullYear()), meses=[];
     for(let m=1;m<=12;m++) meses.push(ano+"-"+String(m).padStart(2,"0"));
@@ -5899,13 +5966,16 @@
     }
     const ms=fx.meses, nC=ms.length+3;
     const soma=(o,m)=>+o[m]||0;
+    // "Total ano" soma só os meses do ano atual (o fluxo pode ter mais de um ano)
+    const anoT=ms.some(m=>m.startsWith(mesAtual().slice(0,4)))?mesAtual().slice(0,4):ms[ms.length-1].slice(0,4);
+    const msT=ms.filter(m=>m.startsWith(anoT));
     const tot={rec:{}, desp:{}};
     let h='', grupo=null;
     const fecha=()=>{
       if(!grupo) return;
       h+='<tr class="fx-sub" style="'+(grupo.est||"")+'"><td>▸ Subtotal '+esc(grupo.rot.toLowerCase())+
         ' <button class="ver-mais" data-fxadd="'+grupo.ult+'" style="padding:0 0 0 8px">+ linha</button></td><td></td>'+
-        ms.map(m=>'<td>'+brl(grupo.s[m]||0)+'</td>').join("")+'<td>'+brl(ms.reduce((s,m)=>s+(grupo.s[m]||0),0))+'</td></tr>';
+        ms.map(m=>'<td>'+brl(grupo.s[m]||0)+'</td>').join("")+'<td>'+brl(msT.reduce((s,m)=>s+(grupo.s[m]||0),0))+'</td></tr>';
     };
     fx.linhas.forEach((l,i)=>{
       if(l.tipo==="g"){ fecha(); const gg=grupoFluxo(fx.linhas,i); grupo={rot:l.rot, lado:l.lado, s:{}, ult:i, est:estiloBloco(gg)};
@@ -5918,12 +5988,12 @@
         '<td class="fx-cat"><select class="campo" data-fx="cat" data-i="'+i+'" title="Categoria usada no previsto × realizado">'+opcoesCat(l.cat||"","—")+'</select></td>'+
         ms.map(m=>'<td class="valor"><input class="campo" data-fx="v" data-i="'+i+'" data-m="'+m+'" data-foco="fx:'+i+':'+m+'" value="'+(l.v[m]?brl(l.v[m]):"")+
           '" placeholder="·" inputmode="decimal" aria-label="'+esc(l.rot)+' em '+abrevMes(m)+'"></td>').join("")+
-        '<td class="fx-tt">'+brl(ms.reduce((s,m)=>s+soma(l.v,m),0))+'</td></tr>';
+        '<td class="fx-tt">'+brl(msT.reduce((s,m)=>s+soma(l.v,m),0))+'</td></tr>';
     });
     fecha();
     const linhaT=(rot,f,cls,totAno)=>'<tr class="'+(cls||"fx-t")+'"><td>'+rot+'</td><td></td>'+ms.map(m=>{ const v=f(m);
       return '<td style="color:'+(cls==="fx-r"?"var(--cinza)":v<-0.004?"var(--neg)":"inherit")+'">'+(v==null?"—":brl(v))+'</td>'; }).join("")+
-      '<td>'+(totAno!=null?brl(totAno):ms.every(m=>f(m)==null)?"":brl(ms.reduce((s,m)=>s+(f(m)||0),0)))+'</td></tr>';
+      '<td>'+(totAno!=null?brl(totAno):msT.every(m=>f(m)==null)?"":brl(msT.reduce((s,m)=>s+(f(m)||0),0)))+'</td></tr>';
     let ac=0; const acum={}; ms.forEach(m=>{ ac+=(tot.rec[m]||0)+(tot.desp[m]||0); acum[m]=ac; });
     const val=dados.lancamentos.filter(l=>!l.ignorado&&ehMov(l));
     const real={}; ms.forEach(m=>{ const ls=val.filter(l=>l.data.slice(0,7)===m); if(ls.length){ const x=entSai(ls); real[m]=x.tE-x.tS; } });
@@ -5931,7 +6001,7 @@
        linhaT("Resultado do mês",m=>(tot.rec[m]||0)+(tot.desp[m]||0))+linhaT("Resultado acumulado",m=>acum[m],"fx-t",ac)+
        linhaT("Realizado (lançamentos)",m=>real[m]!=null?real[m]:null,"fx-r");
     corpo.innerHTML='<div class="fx-caixa" style="margin-top:14px"><table class="fx-tab"><thead><tr><th>Item</th><th style="text-align:left">Categoria</th>'+
-      ms.map(m=>'<th>'+abrevMes(m)+'</th>').join("")+'<th>Total ano</th></tr></thead><tbody>'+h+'</tbody></table></div>'+
+      ms.map(m=>'<th>'+abrevMes(m)+'</th>').join("")+'<th>Total '+anoT+'</th></tr></thead><tbody>'+h+'</tbody></table></div>'+
       '<p class="nota-linha">Despesas: digite o valor normal (vira saída). Para lançar um valor positivo numa despesa, use +. '+
       'Importar a planilha de novo substitui o fluxo anual projetado. Para andar pelos meses use ◀ ▶, a barra de rolagem ou Shift + roda do mouse.</p>';
 
@@ -8448,11 +8518,12 @@
     const chave=ym+"|"+salChave(tit);
     S.pdfs[chave]={ym, titulo:tit, itens, tot, importadoEm:hojeISO()};
     salRefazerMes(ym);
+    const noFluxo=fluxoDoContracheque(ym);
     S.importadoEm=hojeISO();
     salvar(); ui.conta="salario"; ui.salAno=ym.slice(0,4); render();
     const T=S.tot[ym]||{};
     avisar("Contracheque de "+rotuloMes(ym)+": "+itens.length+" rubricas · líquido R$ "+brl(T.liq||0)+
-      ((tot.v&&Math.abs(itens.filter(x=>x.tipo==="v").reduce((s,x)=>s+x.valor,0)-tot.v)>0.05)?" · ⚠ soma das vantagens não fecha com o total":""));
+      ((tot.v&&Math.abs(itens.filter(x=>x.tipo==="v").reduce((s,x)=>s+x.valor,0)-tot.v)>0.05)?" · ⚠ soma das vantagens não fecha com o total":"")+noFluxo);
   }
   // nome da rubrica do PDF → nome da série (planilha); empréstimos do banco → "Consignado"
   function salNomeSerie(x){
