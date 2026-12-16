@@ -24,6 +24,14 @@ Trabalho no PC: ver bicalho743/meu-enxoval-em-dia/docs/CLAUDE-NO-PC.md (guia de 
   (celular) e 1366 px (computador) com o Supabase simulado (dados de teste), sem erros na página.
 - Trabalhe numa branch e leve para a `main` por PR (squash), como nos PRs anteriores.
 
+## Onde paramos (16/12/2026)
+- **BUILD 60:** Fluxo projetado ganha 2027 (`estenderFluxo`, a partir de outubro: os 12 meses do ano seguinte com o
+  valor do mesmo mês do ano anterior; quitação, estorno, pula parcela, venda, empréstimo recebido e férias ficam vazios).
+  "Total ano" soma só o ano atual. Contracheque em PDF importado preenche o Fluxo (`fluxoDoContracheque`): Salário do
+  mês seguinte = líquido + consignado − 1/3 de férias; linha Férias = o 1/3 (sem 1/3, a linha fica vazia nesse mês);
+  13º na linha do 13º no próprio dezembro. A planilha histórica não mexe no Fluxo. Migração 27: previsto padrão de
+  Salário volta a 31.000 (o 1/3 tinha sido digitado na Visão geral de fev/27 e foi para o padrão) e Férias fev/27 = 13.948,49.
+
 ## Onde paramos (15/12/2026)
 - **BUILD 59:** extrato do Itaú baixado com filtro "só saídas" (sem entradas e sem SALDO DO DIA) riscava as entradas
   já gravadas no período (`riscarForaDoExtrato`), e o Itaú caiu para −36.873,70. Agora só risca o lado (saída/entrada)
