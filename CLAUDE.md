@@ -80,6 +80,8 @@ Trabalho no PC: ver bicalho743/meu-enxoval-em-dia/docs/CLAUDE-NO-PC.md (guia de 
 - **Cartão na Previsão:** compra no cartão da categoria abate o A pagar das linhas que acompanham o gasto (`gastoCartaoMes`), sem entrar no Pago.
 - **Baixa na Previsão:** `mesmaExt` (mesmo valor e nome sem os números) e `baixarPrevistos` a cada `render`; prefere a linha com o nome (`casaNome`).
   A Previsão não acompanha sozinha todos os gastos variáveis (decisão de 08/11/2026): só as linhas "(média)" e as ligadas ao extrato.
+- **Compra no cartão da Tâmara:** avisa no mesmo celular. `fin-notificacao` confere o final na tabela `lct_cartoes` e manda direto para
+  `lct_pendentes` (livro-caixa dela); não entra na fila daqui nem no Altus.
 - **Celular:** MacroDroid → `fin-notificacao` → `fin_notificacoes` → `buscarNotificacoes` (só grava depois de `aplicarDados`). `lerNotificacao`
   entende o texto; o que não entende é relido a cada abertura. Extrato e fatura conferem pelo valor e pela data (até 4 dias).
 - **Saldo:** lançamento manual do BB/Santander abate o saldo do extrato até o débito chegar (`manuaisForaDoExtrato`). A estratégia "10 dias
