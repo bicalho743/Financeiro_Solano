@@ -31,6 +31,11 @@ Trabalho no PC: ver bicalho743/meu-enxoval-em-dia/docs/CLAUDE-NO-PC.md (guia de 
   commit. Exemplo e teste usam números inventados. O que é da pessoa fica nos dados salvos na nuvem.
 - Os finais dos cartões vêm dos lançamentos (`finaisCartao`); a conta da Tâmara, de `dados.contaTamara` (só dígitos, sem o verificador).
 
+## Onde paramos (27/12/2026)
+- **BUILD 70:** a Visão geral abre com o bloco `mesGasto` (mês, Gastou e onde, por categoria). Usa o mesmo `entSai` do Gastou da faixa e de
+  Lançamentos: as linhas somam o total. A faixa Saldo / A receber / A pagar / Sobra cabe na largura do celular (`minmax(0,1fr)`; antes a
+  segunda coluna saía cortada, sem rolagem para o lado).
+
 ## Onde paramos (25/12/2026)
 - **BUILD 69:** o app não traz mais nada preenchido no código (previsto, viagens, cartões, titular do IR): tudo vem dos dados salvos. As migrações 13, 14,
   23 e 27 a 29 eram acertos de uma vez só e viraram só troca de número. Cópia de segurança anterior a 22/12/2026 volta sem esses acertos.
