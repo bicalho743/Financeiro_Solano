@@ -1289,6 +1289,100 @@
     .mes-gasto{margin-top:14px;padding:14px 16px 6px}
     .mg-tot .v{font-size:clamp(26px,8.6vw,34px)}
   }
+
+  /* ================= celular: nada cortado à direita (2026-12) =================
+     Um cartão mais largo que a tela alargava a página inteira: no Android o menu de baixo saía cortado até afastar o zoom. */
+  @media (max-width:860px){
+    .dash-geral.fin-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .ds-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+  }
+  @media (max-width:700px){
+    .dash-geral.fin-cards{gap:14px 12px;padding:14px}
+    .dash-geral.fin-cards .g-num{margin:0;padding:4px;min-width:0}
+    .dash-geral.fin-cards .v{font-size:clamp(13px,4.4vw,24px)}
+    .dash-geral.fin-cards .kpi-sub{overflow-wrap:anywhere}
+    .ds-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .ds-tile{padding:11px 10px;min-width:0}
+    .ds-v{font-size:clamp(14px,4.7vw,21px)}
+    #lc .tit-tela{white-space:normal;font-size:clamp(15px,4.8vw,19px)}
+    .conf-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+    .conf-grid input{font-size:clamp(13px,4.3vw,18px);padding:6px}
+    .conf-grid input[type=date]{font-size:clamp(11px,3.7vw,14px);padding:7px 4px}
+    .conf-v{font-size:clamp(16px,5.4vw,24px)}
+    /* previsão do mês: cada conta vira um cartão — nome na linha de cima; data, tipo, A pagar e Pago embaixo (antes o nome ficava com 14 px) */
+    .pv-contas{min-width:0;display:block}
+    .pv-contas colgroup{display:none}
+    .pv-contas thead,.pv-contas tbody{display:block}
+    .pv-contas thead tr{display:flex;flex-wrap:wrap;gap:0 14px;padding:4px 6px 8px}
+    .pv-contas thead th{display:block;width:auto;padding:6px 0;border:0!important;background:transparent}
+    .pv-contas thead th:last-child{display:none}
+    .pv-contas tbody tr{display:grid;grid-template-columns:100px minmax(0,1fr) minmax(0,1fr);grid-template-areas:"nome nome nome" "data apagar pago" "tipo acao acao";
+      column-gap:8px;row-gap:2px;padding:9px 6px 7px 12px;border-bottom:1px solid var(--bd2);align-items:end}
+    .pv-contas tbody tr td{display:block;padding:0;border:0;min-width:0;width:auto;background:transparent!important;box-shadow:none!important}
+    .pv-contas tbody tr.pv-gl{box-shadow:inset 4px 0 0 var(--gc)}
+    .pv-contas tbody tr.pv-media{background:#EEF4FB;box-shadow:inset 4px 0 0 #3B6FB6}
+    .pv-contas tbody tr.pv-vencida{box-shadow:inset 4px 0 0 #DC2626}
+    .pv-contas tbody tr.pv-hoje{box-shadow:inset 4px 0 0 #D97706}
+    .pv-contas tbody tr td:nth-child(1){grid-area:data}
+    .pv-contas tbody tr td:nth-child(2){grid-area:nome}
+    .pv-contas tbody tr td:nth-child(3){grid-area:tipo}
+    .pv-contas tbody tr td:nth-child(4){grid-area:apagar}
+    .pv-contas tbody tr td:nth-child(5){grid-area:pago}
+    .pv-contas tbody tr td:nth-child(6){grid-area:acao;align-self:center}
+    .pv-contas tbody tr td:nth-child(4)::before,.pv-contas tbody tr td:nth-child(5)::before{display:block;text-align:right;font-size:10.5px;color:var(--tx3);padding:0 2px}
+    .pv-contas tbody tr td:nth-child(4)::before{content:"A pagar"}
+    .pv-contas tbody tr td:nth-child(5)::before{content:"Pago"}
+    .pv-contas tbody td:nth-child(2) .campo{font-size:clamp(13.5px,4.2vw,15px);font-weight:600;padding:2px 0;text-overflow:ellipsis}
+    .pv-contas tbody td.valor .campo{font-size:clamp(12.5px,3.9vw,15px);padding:1px 0}
+    .pv-contas tbody input[type=date].campo{font-size:12px;padding:2px 0}
+    .pv-contas .pv-tipo{width:auto;padding:2px 4px 2px 0}
+    .pv-contas tbody tr.pv-bloco{grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"nome apagar pago";column-gap:14px;align-items:center;padding:9px 6px 9px 12px;background:var(--gcl);box-shadow:inset 4px 0 0 var(--gc)}
+    .pv-contas tbody tr.pv-bloco td:nth-child(1){grid-area:nome}
+    .pv-contas tbody tr.pv-bloco td:nth-child(2){grid-area:apagar}
+    .pv-contas tbody tr.pv-bloco td:nth-child(3){grid-area:pago}
+    .pv-contas tbody tr.pv-bloco td:nth-child(4){display:none}
+    .pv-contas tbody tr.pv-bloco td{border-bottom:0;padding:0}
+    .pv-contas tbody tr.pv-bloco td::before{content:none}
+    .pv-contas tbody tr.pv-bloco td:nth-child(2)::before{content:"A pagar";display:block;text-align:right;font-size:10.5px;font-weight:400}
+    .pv-contas tbody tr.pv-bloco td:nth-child(3)::before{content:"Pago";display:block;text-align:right;font-size:10.5px;font-weight:400}
+    .pv-tab .apagar{opacity:1;color:var(--tx3)}
+  }
+  @media (max-width:480px){
+    /* lançamentos: o nome ocupa a linha de cima inteira; o valor fica embaixo, ao lado da categoria */
+    #tabelaLanc tbody tr{grid-template-columns:42px minmax(0,1fr) auto 38px;grid-template-areas:"data desc desc acao" "data cat valor acao"}
+    #tabelaLanc .desc-nome b{display:block;overflow:visible;overflow-wrap:anywhere}
+    #tabelaLanc .desc-nome small{white-space:normal;overflow:visible}
+    #tabelaLanc tbody td.valor{align-self:center}
+    @supports (field-sizing:content){#tabelaLanc tbody td.valor .campo{field-sizing:content;width:auto;min-width:56px}}
+    #tabelaLanc .etiqueta{max-width:100%}
+  }
+  @media (max-width:360px){#lc .nav-grupo{font-size:11px;letter-spacing:-.02em}}
+  /* app instalado no celular: botões e campos no tamanho do dedo, letras miúdas um pouco maiores */
+  @media (max-width:700px){
+    .bc-grid,.vg-ficha{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .bc-l,.vg-ficha label{min-width:0}
+    .bc-l b{font-size:clamp(14px,4.7vw,18px)}
+    .bc-in{width:100%}
+    .ds-hb-n{white-space:normal;overflow:visible}
+    .ds-inst{grid-template-columns:minmax(0,1fr) auto 40px}
+    .filtros select{min-width:0;max-width:100%;flex:1 1 45%}
+    .periodo button,.periodo select,.vistas button,.iv-abas button,.prev-meses button,.pv-filtro button,.fx-nav button,.filtros select,.filtros input,#corpo .bt,#abas .bt{min-height:40px}
+    .fx-nav button,.periodo button{min-width:40px}
+    .pv-chip{min-height:36px;padding:6px 12px}
+    #lc .ver-mais:not([style*="padding:0"]){min-height:38px}
+    .pv-pagar,.pv-contas .apagar{width:30px;height:34px;padding:0;font-size:16px}
+    .pv-pagar{border-radius:10px}
+    .pv-contas .pv-pagar,.pv-contas .apagar{width:40px;height:36px}
+    .pv-tab td.acao{padding-left:0;padding-right:0}
+    .pv-contas .pv-cartao{white-space:normal;display:block;text-align:right}
+    .pv-contas .pv-bn{letter-spacing:.03em!important;overflow-wrap:anywhere}
+    /* tabelas largas que rolam para o lado: a coluna do nome não pode encolher até sumir */
+    .vg-lista{min-width:760px}.vg-cat{min-width:900px}.vg-gastos{min-width:700px}
+    .mt-tab{min-width:1200px}.ir-itens{min-width:1420px}.ir-ficha{min-width:1000px}.cg-tab{min-width:1320px}
+    .pv-contas .pv-tipo{min-height:32px;font-size:13px}
+    .kpi-sub{font-size:12px}
+    #lc table thead th,.pv-tab th{font-size:11.5px;letter-spacing:.06em}
+  }
 </style>
 
 <div id="telaLogin">
@@ -1444,7 +1538,7 @@
 
   // versão deste código: grava junto com os dados. Um app aberto há tempo (outra aba, celular) com versão antiga
   // não deve salvar por cima — ele perderia o que a versão nova guarda (ex.: viagens). Antes de salvar, confere.
-  const BUILD = 70;
+  const BUILD = 71;
   async function buildNaNuvem(){
     try{ const {data}=await sb.from("fin_livro_caixa").select("b:valor->build").eq("user_id",sbUser.id).eq("chave",CHAVE).maybeSingle(); return +(data&&data.b)||0; }
     catch(e){ return 0; }
