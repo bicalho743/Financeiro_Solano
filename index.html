@@ -1316,7 +1316,7 @@
     .pv-contas thead tr{display:flex;flex-wrap:wrap;gap:0 14px;padding:4px 6px 8px}
     .pv-contas thead th{display:block;width:auto;padding:6px 0;border:0!important;background:transparent}
     .pv-contas thead th:last-child{display:none}
-    .pv-contas tbody tr{display:grid;grid-template-columns:104px minmax(0,1fr) minmax(0,1fr) auto;grid-template-areas:"nome nome nome acao" "data apagar pago pago" "tipo tipo tipo tipo";
+    .pv-contas tbody tr{display:grid;grid-template-columns:100px minmax(0,1fr) minmax(0,1fr);grid-template-areas:"nome nome nome" "data apagar pago" "tipo acao acao";
       column-gap:8px;row-gap:2px;padding:9px 6px 7px 12px;border-bottom:1px solid var(--bd2);align-items:end}
     .pv-contas tbody tr td{display:block;padding:0;border:0;min-width:0;width:auto;background:transparent!important;box-shadow:none!important}
     .pv-contas tbody tr.pv-gl{box-shadow:inset 4px 0 0 var(--gc)}
@@ -1328,12 +1328,12 @@
     .pv-contas tbody tr td:nth-child(3){grid-area:tipo}
     .pv-contas tbody tr td:nth-child(4){grid-area:apagar}
     .pv-contas tbody tr td:nth-child(5){grid-area:pago}
-    .pv-contas tbody tr td:nth-child(6){grid-area:acao;align-self:start}
+    .pv-contas tbody tr td:nth-child(6){grid-area:acao;align-self:center}
     .pv-contas tbody tr td:nth-child(4)::before,.pv-contas tbody tr td:nth-child(5)::before{display:block;text-align:right;font-size:10.5px;color:var(--tx3);padding:0 2px}
     .pv-contas tbody tr td:nth-child(4)::before{content:"A pagar"}
     .pv-contas tbody tr td:nth-child(5)::before{content:"Pago"}
-    .pv-contas tbody td:nth-child(2) .campo{font-size:15px;font-weight:600;padding:2px 0;text-overflow:ellipsis}
-    .pv-contas tbody td.valor .campo{font-size:15px;padding:1px 2px}
+    .pv-contas tbody td:nth-child(2) .campo{font-size:clamp(13.5px,4.2vw,15px);font-weight:600;padding:2px 0;text-overflow:ellipsis}
+    .pv-contas tbody td.valor .campo{font-size:clamp(13px,4.3vw,15px);padding:1px 2px}
     .pv-contas tbody input[type=date].campo{font-size:12px;padding:2px 0}
     .pv-contas .pv-tipo{width:auto;padding:2px 4px 2px 0}
     .pv-contas tbody tr.pv-bloco{grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"nome apagar pago";column-gap:14px;align-items:center;padding:9px 6px 9px 12px;background:var(--gcl);box-shadow:inset 4px 0 0 var(--gc)}
@@ -1363,6 +1363,8 @@
     .bc-l,.vg-ficha label{min-width:0}
     .bc-l b{font-size:clamp(14px,4.7vw,18px)}
     .bc-in{width:100%}
+    .ds-hb-n{white-space:normal;overflow:visible}
+    .ds-inst{grid-template-columns:minmax(0,1fr) auto 40px}
     .filtros select{min-width:0;max-width:100%}
     .periodo button,.periodo select,.vistas button,.iv-abas button,.prev-meses button,.pv-filtro button,.fx-nav button,.filtros select,.filtros input,#corpo .bt,#abas .bt{min-height:40px}
     .fx-nav button,.periodo button{min-width:40px}
