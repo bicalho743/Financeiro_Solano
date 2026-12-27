@@ -1356,7 +1356,22 @@
     @supports (field-sizing:content){#tabelaLanc tbody td.valor .campo{field-sizing:content;width:auto;min-width:56px}}
     #tabelaLanc .etiqueta{max-width:100%}
   }
-  @media (max-width:360px){#lc .nav-grupo{font-size:10.5px;letter-spacing:-.01em}}
+  @media (max-width:360px){#lc .nav-grupo{font-size:11px;letter-spacing:-.02em}}
+  /* app instalado no celular: botões e campos no tamanho do dedo, letras miúdas um pouco maiores */
+  @media (max-width:700px){
+    .bc-grid,.vg-ficha{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .bc-l,.vg-ficha label{min-width:0}
+    .bc-l b{font-size:clamp(14px,4.7vw,18px)}
+    .bc-in{width:100%}
+    .periodo button,.periodo select,.vistas button,.iv-abas button,.prev-meses button,.pv-filtro button,.fx-nav button,.filtros select,.filtros input,#corpo .bt,#abas .bt{min-height:40px}
+    .fx-nav button,.periodo button{min-width:40px}
+    .pv-chip{min-height:36px;padding:6px 12px}
+    #lc .ver-mais:not([style*="padding:0"]){min-height:38px}
+    .pv-pagar,.pv-contas .apagar{width:34px;height:34px;padding:0;font-size:16px}
+    .pv-contas .pv-tipo{min-height:32px;font-size:13px}
+    .kpi-sub{font-size:12px}
+    #lc table thead th,.pv-tab th{font-size:11.5px;letter-spacing:.06em}
+  }
 </style>
 
 <div id="telaLogin">

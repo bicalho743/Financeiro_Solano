@@ -32,6 +32,9 @@ Trabalho no PC: ver bicalho743/meu-enxoval-em-dia/docs/CLAUDE-NO-PC.md (guia de 
 - Os finais dos cartões vêm dos lançamentos (`finaisCartao`); a conta da Tâmara, de `dados.contaTamara` (só dígitos, sem o verificador).
 
 ## Onde paramos (27/12/2026)
+- **BUILD 71:** celular sem corte à direita. Grade com valor sem quebra usa `minmax(0,1fr)`: um cartão mais largo que a tela alarga a página e, no
+  Android, corta o menu de baixo. Previsão do mês vira cartões e Lançamentos põe o nome inteiro em cima (só CSS, até 700 e 480 px).
+  Conferir em 300, 339 (celular dele), 360 e 412 px.
 - **BUILD 70:** a Visão geral abre com o bloco `mesGasto` (mês, Gastou e onde, por categoria). Usa o mesmo `entSai` do Gastou da faixa e de
   Lançamentos: as linhas somam o total. A faixa Saldo / A receber / A pagar / Sobra cabe na largura do celular (`minmax(0,1fr)`; antes a
   segunda coluna saía cortada, sem rolagem para o lado).
