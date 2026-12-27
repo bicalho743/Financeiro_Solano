@@ -1262,6 +1262,33 @@
     #tabelaLanc tbody td:nth-child(3) .etiqueta{display:inline-block}
     #tabelaLanc tbody tr.riscado .desc-nome b{text-decoration:line-through;color:var(--tx3,#667085)}
   }
+
+  /* ================= tela inicial: o mês, quanto gastou e onde (2026-12) ================= */
+  .mes-gasto{background:var(--sf);border:1px solid var(--bd);border-radius:12px;box-shadow:var(--sombra);margin-top:20px;padding:18px 22px 10px}
+  .mes-gasto h2{font:700 20px/1.2 var(--sans);letter-spacing:-.01em;color:var(--tx)}
+  #lc .mes-gasto h2{font-weight:700}
+  .mg-tot{margin:10px -10px 8px;padding:6px 10px;border-radius:8px}
+  .mg-tot .v{font:700 34px/1.15 var(--sans);letter-spacing:-.02em;color:var(--tx);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .mg-lin{display:grid;grid-template-columns:minmax(0,1fr) auto 38px;gap:5px 10px;align-items:center;margin:0 -10px;padding:9px 10px;border-top:1px solid var(--bd2);border-radius:0}
+  button.mg-lin{width:calc(100% + 20px);background:none;border:0;border-top:1px solid var(--bd2);text-align:left}
+  .mg-lin .nm{display:flex;align-items:center;min-width:0;font-size:14.5px;color:var(--tx)}
+  .mg-lin .nm .ponto{flex:none}
+  .mg-lin .vl{font-size:15.5px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--tx)}
+  .mg-lin .pc{font-size:12px;color:var(--tx3);text-align:right}
+  .mg-lin .br{grid-column:1/-1;height:5px;background:var(--bd2);border-radius:3px;overflow:hidden}
+  .mg-lin .br i{display:block;height:100%;border-radius:3px}
+  .mg-lin:hover,.mg-tot:hover{background:var(--sf2)}
+  .mes-gasto .ver-mais{padding:10px 0 8px}
+  /* faixa "Saldo · A receber · A pagar · Sobra": cada coluna cabe na tela (antes o valor largo empurrava a segunda para fora e sumia cortado) */
+  .dash-hoje:not(.um){grid-template-columns:repeat(4,minmax(0,1fr))}
+  @media (min-width:861px) and (max-width:1240px){.dash-hoje:not(.um) .v{font-size:21px}}
+  @media (max-width:860px){.dash-hoje:not(.um){grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media (max-width:700px){
+    .dash-hoje:not(.um) .v{font-size:clamp(14px,4.7vw,22px)}
+    .dash-hoje:not(.um) .g-num,.dash-hoje:not(.um) .g-num.clic-card{padding:12px}
+    .mes-gasto{margin-top:14px;padding:14px 16px 6px}
+    .mg-tot .v{font-size:clamp(26px,8.6vw,34px)}
+  }
 </style>
 
 <div id="telaLogin">
@@ -1417,7 +1444,7 @@
 
   // versão deste código: grava junto com os dados. Um app aberto há tempo (outra aba, celular) com versão antiga
   // não deve salvar por cima — ele perderia o que a versão nova guarda (ex.: viagens). Antes de salvar, confere.
-  const BUILD = 69;
+  const BUILD = 70;
   async function buildNaNuvem(){
     try{ const {data}=await sb.from("fin_livro_caixa").select("b:valor->build").eq("user_id",sbUser.id).eq("chave",CHAVE).maybeSingle(); return +(data&&data.b)||0; }
     catch(e){ return 0; }
@@ -2721,8 +2748,27 @@
       '</section>'+notasTotais(r.tEmp,agend,
         dados.lancamentos.filter(l=>noPeriodo(l)&&!l.ignorado&&l.categoria===CAT_CHEQUE&&l.origem!=="bb"&&l.valor>0).reduce((s,l)=>s+l.valor,0));
 
+    // primeiro bloco: o mês, quanto gastou e onde. Usa o mesmo Gastou da faixa e da aba Lançamentos (r), e as linhas somam o total
+    function mesGasto(){
+      const TOPO=5, tudo=Object.keys(r.sai).map(c=>[c,r.sai[c]]).sort((a,b)=>b[1]-a[1]);
+      const aberto=!!ui.dv_mes||tudo.length<=TOPO+1, it=aberto?tudo:tudo.slice(0,TOPO), resto=tudo.slice(it.length);
+      const max=tudo.length?Math.max(tudo[0][1],0.01):1, pc=v=>r.tS>0?Math.round(v/r.tS*100)+"%":"";
+      const lin=(at,nome,v,c)=>'<div class="mg-lin clic-card"'+at+'><span class="nm">'+nome+'</span><span class="vl">'+brl(v)+'</span><span class="pc">'+pc(v)+'</span>'+
+        (c?'<span class="br"><i style="width:'+Math.max(1,v/max*100).toFixed(1)+'%;background:'+c+'"></i></span>':"")+'</div>';
+      return '<section class="mes-gasto"><h2>'+(ui.mes==="tudo"?"Todos os meses":cap(rotuloMes(ui.mes)))+'</h2>'+
+        '<div class="mg-tot clic-card"'+ir({conta:"cpf",mes:ui.mes,tipo:"s",mov:1,dica:"Ver os gastos"})+'><span class="rot">'+(ui.mes===mesAtual()?"Gastou até hoje":"Gastou")+'</span>'+
+          '<div class="v">R$ '+brl(r.tS)+'</div></div>'+
+        (tudo.length
+          ? it.map(([c,v])=>lin(ir({conta:"cpf",mes:ui.mes,tipo:c==="Sem categoria"?"s":"",mov:1,cat:c,dica:"Ver as compras de "+c}),ponto(c)+esc(c),v,cor(c))).join("")+
+            (resto.length?lin(' data-dver="dv_mes" title="Ver todas as categorias"',"Ver outras "+resto.length+" categorias",resto.reduce((s,x)=>s+x[1],0),"").replace(/^<div/,'<button type="button"').replace(/<\/div>$/,'</button>'):"")+
+            (ui.dv_mes&&tudo.length>TOPO+1?'<button class="ver-mais" data-dver="dv_mes">Mostrar menos</button>':"")
+          : '<div class="dash-vazio">Nenhum gasto neste mês ainda.</div>')+
+      '</section>';
+    }
+
     const hoje=faixaHoje();
     $("#corpo").innerHTML=
+      (dados.lancamentos.length?mesGasto():"")+
       // ordem: o que fazer hoje (cheque especial) e os números do mês primeiro; depois os pontos de atenção
       hoje+barraFatura()+
       (dados.lancamentos.length?atencao:"")+
