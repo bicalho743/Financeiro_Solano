@@ -2754,13 +2754,13 @@
       const aberto=!!ui.dv_mes||tudo.length<=TOPO+1, it=aberto?tudo:tudo.slice(0,TOPO), resto=tudo.slice(it.length);
       const max=tudo.length?Math.max(tudo[0][1],0.01):1, pc=v=>r.tS>0?Math.round(v/r.tS*100)+"%":"";
       const lin=(at,nome,v,c)=>'<div class="mg-lin clic-card"'+at+'><span class="nm">'+nome+'</span><span class="vl">'+brl(v)+'</span><span class="pc">'+pc(v)+'</span>'+
-        '<span class="br"><i style="width:'+Math.min(100,Math.max(1,v/max*100)).toFixed(1)+'%;background:'+c+'"></i></span></div>';
+        (c?'<span class="br"><i style="width:'+Math.max(1,v/max*100).toFixed(1)+'%;background:'+c+'"></i></span>':"")+'</div>';
       return '<section class="mes-gasto"><h2>'+(ui.mes==="tudo"?"Todos os meses":cap(rotuloMes(ui.mes)))+'</h2>'+
         '<div class="mg-tot clic-card"'+ir({conta:"cpf",mes:ui.mes,tipo:"s",mov:1,dica:"Ver os gastos"})+'><span class="rot">'+(ui.mes===mesAtual()?"Gastou até hoje":"Gastou")+'</span>'+
           '<div class="v">R$ '+brl(r.tS)+'</div></div>'+
         (tudo.length
           ? it.map(([c,v])=>lin(ir({conta:"cpf",mes:ui.mes,tipo:c==="Sem categoria"?"s":"",mov:1,cat:c,dica:"Ver as compras de "+c}),ponto(c)+esc(c),v,cor(c))).join("")+
-            (resto.length?lin(' data-dver="dv_mes" title="Ver todas as categorias"',"Outras "+resto.length+" categorias",resto.reduce((s,x)=>s+x[1],0),"var(--tx3)").replace(/^<div/,'<button type="button"').replace(/<\/div>$/,'</button>'):"")+
+            (resto.length?lin(' data-dver="dv_mes" title="Ver todas as categorias"',"Ver outras "+resto.length+" categorias",resto.reduce((s,x)=>s+x[1],0),"").replace(/^<div/,'<button type="button"').replace(/<\/div>$/,'</button>'):"")+
             (ui.dv_mes&&tudo.length>TOPO+1?'<button class="ver-mais" data-dver="dv_mes">Mostrar menos</button>':"")
           : '<div class="dash-vazio">Nenhum gasto neste mês ainda.</div>')+
       '</section>';
