@@ -1299,7 +1299,7 @@
   @media (max-width:700px){
     .dash-geral.fin-cards{gap:14px 12px;padding:14px}
     .dash-geral.fin-cards .g-num{margin:0;padding:4px;min-width:0}
-    .dash-geral.fin-cards .v{font-size:clamp(14px,4.7vw,24px)}
+    .dash-geral.fin-cards .v{font-size:clamp(13px,4.4vw,24px)}
     .dash-geral.fin-cards .kpi-sub{overflow-wrap:anywhere}
     .ds-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
     .ds-tile{padding:11px 10px;min-width:0}
@@ -1316,7 +1316,7 @@
     .pv-contas thead tr{display:flex;flex-wrap:wrap;gap:0 14px;padding:4px 6px 8px}
     .pv-contas thead th{display:block;width:auto;padding:6px 0;border:0!important;background:transparent}
     .pv-contas thead th:last-child{display:none}
-    .pv-contas tbody tr{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr) auto;grid-template-areas:"nome nome nome acao" "data apagar pago pago" "tipo tipo tipo tipo";
+    .pv-contas tbody tr{display:grid;grid-template-columns:104px minmax(0,1fr) minmax(0,1fr) auto;grid-template-areas:"nome nome nome acao" "data apagar pago pago" "tipo tipo tipo tipo";
       column-gap:8px;row-gap:2px;padding:9px 6px 7px 12px;border-bottom:1px solid var(--bd2);align-items:end}
     .pv-contas tbody tr td{display:block;padding:0;border:0;min-width:0;width:auto;background:transparent!important;box-shadow:none!important}
     .pv-contas tbody tr.pv-gl{box-shadow:inset 4px 0 0 var(--gc)}
@@ -1341,6 +1341,7 @@
     .pv-contas tbody tr.pv-bloco td:nth-child(2){grid-area:apagar}
     .pv-contas tbody tr.pv-bloco td:nth-child(3){grid-area:pago}
     .pv-contas tbody tr.pv-bloco td:nth-child(4){display:none}
+    .pv-contas tbody tr.pv-bloco td{border-bottom:0;padding:0}
     .pv-contas tbody tr.pv-bloco td::before{content:none}
     .pv-contas tbody tr.pv-bloco td:nth-child(2)::before{content:"A pagar";display:block;text-align:right;font-size:10.5px;font-weight:400}
     .pv-contas tbody tr.pv-bloco td:nth-child(3)::before{content:"Pago";display:block;text-align:right;font-size:10.5px;font-weight:400}
@@ -1352,6 +1353,7 @@
     #tabelaLanc .desc-nome b{display:block;overflow:visible;overflow-wrap:anywhere}
     #tabelaLanc .desc-nome small{white-space:normal;overflow:visible}
     #tabelaLanc tbody td.valor{align-self:center}
+    @supports (field-sizing:content){#tabelaLanc tbody td.valor .campo{field-sizing:content;width:auto;min-width:56px}}
     #tabelaLanc .etiqueta{max-width:100%}
   }
   @media (max-width:360px){#lc .nav-grupo{font-size:10.5px;letter-spacing:-.01em}}
