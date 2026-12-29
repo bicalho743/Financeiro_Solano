@@ -529,6 +529,9 @@
   .ds-card{background:#fff;border:1px solid #E5E7EB;border-radius:12px;padding:14px 16px;box-shadow:var(--sombra);min-width:0}
   .ds-card header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
   .ds-card h4{margin:0;font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#374151}
+  .ds-rosca [data-ivcl]{cursor:pointer}
+  .ds-rosca path[data-ivcl]:hover{opacity:.8}
+  .ds-leg [data-ivcl]:hover span,.ds-leg [data-ivcl]:focus-visible span{text-decoration:underline}
   .ds-rosca{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
   .ds-leg{flex:1;min-width:150px;font-size:12.5px}
   .ds-leg div{display:grid;grid-template-columns:12px 1fr auto;gap:2px 8px;align-items:center;padding:3px 0;border-bottom:1px solid #F3F4F6}
@@ -1538,7 +1541,7 @@
 
   // versão deste código: grava junto com os dados. Um app aberto há tempo (outra aba, celular) com versão antiga
   // não deve salvar por cima — ele perderia o que a versão nova guarda (ex.: viagens). Antes de salvar, confere.
-  const BUILD = 71;
+  const BUILD = 72;
   async function buildNaNuvem(){
     try{ const {data}=await sb.from("fin_livro_caixa").select("b:valor->build").eq("user_id",sbUser.id).eq("chave",CHAVE).maybeSingle(); return +(data&&data.b)||0; }
     catch(e){ return 0; }
@@ -7709,15 +7712,16 @@
   }
   function grafRosca(itens, centro, sub){
     const tot=itens.reduce((s,x)=>s+x.v,0)||1, R=70, r=46, C=90; let a0=-Math.PI/2, g="";
+    const lk=x=>x.cl?' data-ivaba="'+x.alvo+'" data-ivcl="'+esc(x.cl)+'"':"";   // clicar na classe abre só ela
     itens.forEach(x=>{ const f=x.v/tot; if(f<=0) return; const a1=a0+f*2*Math.PI-(f<1?0.012:0), big=a1-a0>Math.PI?1:0;
       const p=(a,rr)=>(C+rr*Math.cos(a)).toFixed(2)+" "+(C+rr*Math.sin(a)).toFixed(2);
-      g+=f>=0.999?'<circle cx="'+C+'" cy="'+C+'" r="'+((R+r)/2)+'" fill="none" stroke="'+x.cor+'" stroke-width="'+(R-r)+'"><title>'+esc(x.nome)+'</title></circle>'
-        :'<path d="M'+p(a0,R)+' A'+R+' '+R+' 0 '+big+' 1 '+p(a1,R)+' L'+p(a1,r)+' A'+r+' '+r+' 0 '+big+' 0 '+p(a0,r)+' Z" fill="'+x.cor+'"><title>'+esc(x.nome+": "+(f*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+"% · R$ "+brl(cent(x.v)))+'</title></path>';
+      g+=f>=0.999?'<circle'+lk(x)+' cx="'+C+'" cy="'+C+'" r="'+((R+r)/2)+'" fill="none" stroke="'+x.cor+'" stroke-width="'+(R-r)+'"><title>'+esc(x.nome)+'</title></circle>'
+        :'<path'+lk(x)+' d="M'+p(a0,R)+' A'+R+' '+R+' 0 '+big+' 1 '+p(a1,R)+' L'+p(a1,r)+' A'+r+' '+r+' 0 '+big+' 0 '+p(a0,r)+' Z" fill="'+x.cor+'"><title>'+esc(x.nome+": "+(f*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+"% · R$ "+brl(cent(x.v)))+'</title></path>';
       a0+=f*2*Math.PI; });
     return '<div class="ds-rosca"><svg viewBox="0 0 180 180" width="170" height="170" role="img" aria-label="Alocação">'+g+
       '<text x="90" y="86" text-anchor="middle" font-size="15" font-weight="700" fill="#111827" font-family="Inter,sans-serif">'+esc(centro)+'</text>'+
       '<text x="90" y="104" text-anchor="middle" font-size="10" fill="#6B7280" font-family="Inter,sans-serif">'+esc(sub)+'</text></svg>'+
-      '<div class="ds-leg">'+itens.filter(x=>x.v>0).map(x=>'<div><i style="background:'+x.cor+'"></i><span>'+esc(x.nome)+'</span><b>'+(x.v/tot*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+'%</b><em>R$ '+brl(cent(x.v))+'</em></div>').join("")+'</div></div>';
+      '<div class="ds-leg">'+itens.filter(x=>x.v>0).map(x=>'<div'+(x.cl?lk(x)+' role="button" tabindex="0" title="Ver só '+esc(x.nome)+'"':'')+'><i style="background:'+x.cor+'"></i><span>'+esc(x.nome)+'</span><b>'+(x.v/tot*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+'%</b><em>R$ '+brl(cent(x.v))+'</em></div>').join("")+'</div></div>';
   }
   function grafBarras(ms, grupos, opt={}){
     // grupos: [{nome, cor, vals:{ym:v}}] empilhados
@@ -7805,7 +7809,7 @@
       '<button class="bt" data-ivimp="1" style="font-size:12px;padding:6px 12px">Importar da B3</button></span>';
     const clique=e=>{
       if(e.target.closest("[data-saldobanco]")) return;
-      const a=e.target.closest("[data-ivaba]"); if(a){ ui.invAba=a.dataset.ivaba; render(); window.scrollTo(0,0); return; }
+      const a=e.target.closest("[data-ivaba]"); if(a){ ui.invAba=a.dataset.ivaba; ui.invCl=a.dataset.ivcl||""; render(); window.scrollTo(0,0); return; }
       if(e.target.closest("[data-ivimp]")){ abrirImport("b3"); return; }
       if(e.target.closest("[data-ivcot]")){ atualizarCotacoes(true); render(); return; }
       const ra=e.target.closest("[data-rmano]"); if(ra){ ui.rmAno=ra.dataset.rmano; render(); return; }
@@ -7817,6 +7821,7 @@
       const dl=e.target.closest("[data-ivmdel]"); if(dl){ const i=+dl.dataset.ivmdel; modal('<h3 class="modal-tit">Apagar “'+esc(v.manuais[i].nome||"item")+'”?</h3><div class="modal-acoes"><button class="bt vazado" data-modal="cancelar">Cancelar</button><button class="bt" data-modal="ok">Apagar</button></div>').then(ok=>{ if(ok){ v.manuais.splice(i,1); salvar(); render(); } }); }
     };
     $("#abas").onclick=clique; corpo.onclick=clique;
+    corpo.onkeydown=e=>{ if((e.key==="Enter"||e.key===" ")&&e.target.matches(".ds-leg [data-ivcl]")){ e.preventDefault(); clique(e); } };
     corpo.onchange=e=>{
       const sb=e.target.closest("[data-saldobanco]"); if(!sb) return;
       const o=sb.dataset.saldobanco, txt=String(sb.value||"").trim(), sd=(dados.saldosDia=dados.saldosDia||{}), m=(sd[o]=sd[o]||{});
@@ -7948,6 +7953,11 @@
       return h;
     };
 
+    // Renda fixa e Renda variável: mostrar só uma classe (ui.invCl), escolhida na rosca da Posição ou nos botões do topo
+    const filtroCl=(itens,ordem)=>{ const cs=ordem.filter(c=>itens.some(x=>x.classe===c)), cl=cs.includes(ui.invCl)?ui.invCl:"";
+      return {cl, itens:cl?itens.filter(x=>x.classe===cl):itens,
+        barra:cs.length>1?'<div class="rm-barra" style="margin:16px 0 14px">'+[""].concat(cs).map(c=>'<button class="bt '+(c===cl?"":"vazado")+'" aria-pressed="'+(c===cl)+'" data-ivaba="'+aba+'" data-ivcl="'+c+'">'+(c==="Renda fixa"?"CDB e títulos":c||"Todas")+'</button>').join("")+'</div>':""}; };
+
     let html="";
     if(aba==="resumo"){
       // painel: indicadores no topo, gráficos no meio, detalhes por classe embaixo
@@ -7966,7 +7976,7 @@
       // alocação por classe
       const porCl={}; cart.forEach(x=>{ porCl[x.classe]=(porCl[x.classe]||0)+x.valor; });
       const nomesCl={"Renda fixa":"CDB e títulos"};
-      const rosca=grafRosca(Object.keys(porCl).sort((a,b)=>porCl[b]-porCl[a]).map(c=>({nome:nomesCl[c]||c,v:porCl[c],cor:COR_CLASSE[c]||"#9CA3AF"})),"R$ "+milR(total),cart.length+" ativos");
+      const rosca=grafRosca(Object.keys(porCl).sort((a,b)=>porCl[b]-porCl[a]).map(c=>({nome:nomesCl[c]||c,v:porCl[c],cor:COR_CLASSE[c]||"#9CA3AF",cl:c,alvo:RF_CLASSES.includes(c)?"rf":"rv"})),"R$ "+milR(total),cart.length+" ativos");
       // evolução × meta: últimos 12 meses e 12 à frente
       const real={}; evo.forEach(l=>{ if(l.valor>0) real[l.mes]=l.valor; }); real[hj]=total;
       let lim=hj; for(let i=0;i<12;i++) lim=proxMes(lim);
@@ -8133,20 +8143,22 @@
           "Investimentos fora da B3 (previdência, cofrinhos sem registro na B3) não aparecem aqui — veja Patrimônio.");
     }
     else if(aba==="rf"){
-      const td=rf.filter(x=>x.classe==="Tesouro Direto"), cdb=rf.filter(x=>x.classe==="Renda fixa");
-      const venc=rf.filter(x=>x.vencimento).sort((a,b)=>a.vencimento<b.vencimento?-1:1)[0];
-      html=kpis([["Renda fixa (bruto)","R$ "+brl(rfV),pct(total?rfV/total:0)+" da carteira"],["Líquido","R$ "+brl(S(rf,x=>x.liq)),"− R$ "+brl(cent(rfV-S(rf,x=>x.liq)))+" de IR e custódia","#1D4ED8"],["Aplicado","R$ "+brl(rfC)],
-        ["Resultado",brlS(cent(rfV-rfC)),pctS(rfC?(rfV-rfC)/rfC:null),corV(rfV-rfC)],["Próximo vencimento",venc?venc.vencimento.split("-").reverse().join("/"):"—",venc?venc.ativo:""]])+
+      const F=filtroCl(rf,RF_CLASSES), fx=F.itens, fxV=S(fx,x=>x.valor), fxC=S(fx,x=>x.custo);
+      const td=fx.filter(x=>x.classe==="Tesouro Direto"), cdb=fx.filter(x=>x.classe==="Renda fixa");
+      const venc=fx.filter(x=>x.vencimento).sort((a,b)=>a.vencimento<b.vencimento?-1:1)[0];
+      html=F.barra+kpis([[F.cl?(F.cl==="Renda fixa"?"CDB e títulos":F.cl)+" (bruto)":"Renda fixa (bruto)","R$ "+brl(fxV),pct(total?fxV/total:0)+" da carteira"],["Líquido","R$ "+brl(S(fx,x=>x.liq)),"− R$ "+brl(cent(fxV-S(fx,x=>x.liq)))+" de IR e custódia","#1D4ED8"],["Aplicado","R$ "+brl(fxC)],
+        ["Resultado",brlS(cent(fxV-fxC)),pctS(fxC?(fxV-fxC)/fxC:null),corV(fxV-fxC)],["Próximo vencimento",venc?venc.vencimento.split("-").reverse().join("/"):"—",venc?venc.ativo:""]])+
         (td.length?secao("Tesouro Direto · R$ "+brl(S(td,x=>x.valor)))+tabelaAtivos(td,{rf:true}):"")+
         (cdb.length?secao("CDB e outros títulos · R$ "+brl(S(cdb,x=>x.valor)))+tabelaAtivos(cdb,{rf:true}):"")+
         nota("Tesouro: quantidade da B3 × preço de resgate do dia publicado pelo Tesouro Direto (valor bruto, antes do IR); título sem preço no Tesouro fica com o valor da Posição da B3. CDB: valor na curva, da Posição da B3. O Tesouro IPCA+ 2045 paga juros semestrais, que aparecem em Proventos. "+
           "Líquido: bruto − IR regressivo pelo tempo de cada compra (22,5% até 180 dias, 20% até 360, 17,5% até 720, 15% depois) − IOF nos primeiros 30 dias − custódia da B3 no Tesouro (0,20% a.a., estimada). Passe o mouse no líquido para ver a conta.");
     }
     else if(aba==="rv"){
-      const provRV=S(rv,x=>x.proventos);
-      html=kpis([["Renda variável (bruto)","R$ "+brl(rvV),pct(total?rvV/total:0)+" da carteira"],["Líquido","R$ "+brl(S(rv,x=>x.liq)),"se vender tudo hoje","#1D4ED8"],["Custo","R$ "+brl(rvC)],
-        ["Resultado",brlS(cent(rvV-rvC)),pctS(rvC?(rvV-rvC)/rvC:null),corV(rvV-rvC)],["Proventos recebidos","R$ "+brl(provRV),"dos ativos que estão na carteira"]])+
-        RV_CLASSES.filter(c=>rv.some(x=>x.classe===c)).map(c=>{ const it=rv.filter(x=>x.classe===c);
+      const F=filtroCl(rv,RV_CLASSES), vx=F.itens, vxV=S(vx,x=>x.valor), vxC=S(vx,x=>x.custo);
+      const provRV=S(vx,x=>x.proventos);
+      html=F.barra+kpis([[(F.cl||"Renda variável")+" (bruto)","R$ "+brl(vxV),pct(total?vxV/total:0)+" da carteira"],["Líquido","R$ "+brl(S(vx,x=>x.liq)),"se vender tudo hoje","#1D4ED8"],["Custo","R$ "+brl(vxC)],
+        ["Resultado",brlS(cent(vxV-vxC)),pctS(vxC?(vxV-vxC)/vxC:null),corV(vxV-vxC)],["Proventos recebidos","R$ "+brl(provRV),"dos ativos que estão na carteira"]])+
+        RV_CLASSES.filter(c=>vx.some(x=>x.classe===c)).map(c=>{ const it=vx.filter(x=>x.classe===c);
           return secao(c+" · R$ "+brl(S(it,x=>x.valor)))+tabelaAtivos(it); }).join("")+
         nota("Preço médio e custo vêm da Movimentação da B3 desde fev/26. Quantidade vem da Posição da B3; cotação da brapi.dev (atraso de alguns minutos), atualizada sozinha a cada 15 min com esta tela aberta.");
     }
@@ -9395,7 +9407,7 @@
         'Crie uma regra abaixo para classificá-los automaticamente.</div></div>':"")+
 
       '<div style="padding:18px;background:var(--marfim);border-radius:3px;border:1px solid var(--linha-clara);margin-bottom:24px">'+
-        '<div class="tit-secao" style="margin:0 0 14px"><h3>Nova regra</h3></div>'+
+        '<div class="tit-secao" style="margin:16px 0 14px"><h3>Nova regra</h3></div>'+
         '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">'+
         '<input id="rTermo" placeholder="Termo na descrição, ex: VERDEMAR" maxlength="40" style="font-family:var(--sans);font-size:13px;border:1px solid var(--linha);padding:7px 10px;border-radius:2px;min-width:200px">'+
         '<select id="rCat" style="font-family:var(--sans);font-size:13px;border:1px solid var(--linha);padding:7px 10px;border-radius:2px">'+
