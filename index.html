@@ -7956,7 +7956,7 @@
     // Renda fixa e Renda variável: mostrar só uma classe (ui.invCl), escolhida na rosca da Posição ou nos botões do topo
     const filtroCl=(itens,ordem)=>{ const cs=ordem.filter(c=>itens.some(x=>x.classe===c)), cl=cs.includes(ui.invCl)?ui.invCl:"";
       return {cl, itens:cl?itens.filter(x=>x.classe===cl):itens,
-        barra:cs.length>1?'<div class="rm-barra" style="margin:0 0 14px">'+[""].concat(cs).map(c=>'<button class="bt '+(c===cl?"":"vazado")+'" aria-pressed="'+(c===cl)+'" data-ivaba="'+aba+'" data-ivcl="'+c+'">'+(c==="Renda fixa"?"CDB e títulos":c||"Todas")+'</button>').join("")+'</div>':""}; };
+        barra:cs.length>1?'<div class="rm-barra" style="margin:16px 0 14px">'+[""].concat(cs).map(c=>'<button class="bt '+(c===cl?"":"vazado")+'" aria-pressed="'+(c===cl)+'" data-ivaba="'+aba+'" data-ivcl="'+c+'">'+(c==="Renda fixa"?"CDB e títulos":c||"Todas")+'</button>').join("")+'</div>':""}; };
 
     let html="";
     if(aba==="resumo"){
@@ -9407,7 +9407,7 @@
         'Crie uma regra abaixo para classificá-los automaticamente.</div></div>':"")+
 
       '<div style="padding:18px;background:var(--marfim);border-radius:3px;border:1px solid var(--linha-clara);margin-bottom:24px">'+
-        '<div class="tit-secao" style="margin:0 0 14px"><h3>Nova regra</h3></div>'+
+        '<div class="tit-secao" style="margin:16px 0 14px"><h3>Nova regra</h3></div>'+
         '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">'+
         '<input id="rTermo" placeholder="Termo na descrição, ex: VERDEMAR" maxlength="40" style="font-family:var(--sans);font-size:13px;border:1px solid var(--linha);padding:7px 10px;border-radius:2px;min-width:200px">'+
         '<select id="rCat" style="font-family:var(--sans);font-size:13px;border:1px solid var(--linha);padding:7px 10px;border-radius:2px">'+
